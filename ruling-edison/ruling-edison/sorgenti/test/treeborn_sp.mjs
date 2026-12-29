@@ -1,0 +1,12 @@
+import { load } from './node_env.mjs';
+import { Duel } from '../src/core/duel.js';
+import { emptyScene } from '../src/core/scenario.js';
+const { host, db } = await load();
+const code = (n) => db.search(n, 1)[0].code;
+const s = emptyScene(); s.phase = 'sp';
+s.players[0].grave = [code('Treeborn Frog')];
+s.players[1].hand = [code('Mystical Space Typhoon')];
+const d = new Duel(host, db, s);
+const st = d.state();
+console.log(st.phaseName, '|', st.decision?.title, '|', st.decision?.options.map((o) => o.label).join(' / '));
+console.log(d.log.map((l) => l.text).join(' · '));
