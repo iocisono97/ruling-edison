@@ -463,7 +463,7 @@ function CardInfo({ db, r, sim, choose, openWhy, close }) {
     ${sim && r.loc && html`<div class="stack" style="gap:8px">
       ${acts.length > 0 && html`<h3 class="small muted" style="font:600 12px Inter">Adesso puoi</h3>`}
       ${acts.map(([o, i]) => html`<button class="btn opt primary" onClick=${() => choose({ index: i })}><span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`)}
-      ${!acts.some(([o]) => o.action === 'activate') && d && !(c && (c.type & TY.MONSTER) && (c.type & TY.NORMAL)) && html`<button class="btn opt" onClick=${() => openWhy(r)}><span>Perché non posso attivarla?</span><span style="color:var(--acc)">›</span></button>`}
+      ${!acts.some(([o]) => o.action === 'activate' || o.action === 'spsummon') && d && !(c && (c.type & TY.MONSTER) && (c.type & TY.NORMAL)) && html`<button class="btn opt" onClick=${() => openWhy(r)}><span>${c && (c.type & TY.MONSTER) ? 'Perché non posso usarla?' : 'Perché non posso attivarla?'}</span><span style="color:var(--acc)">›</span></button>`}
     </div>`}
   </div>`;
 }
@@ -474,7 +474,10 @@ function WhyInfo({ db, data, close }) {
       <${Card} db=${db} code=${data.code} w=${56} h=${82} down=${!data.can} />
       <h1 style="font-size:20px;line-height:1.25">${data.title}</h1>
     </div>
-    ${data.reasons.map((r) => html`<div class="box"><p class="txt">${r.text}</p>${r.rule && html`<span><span class="tag blue">${r.rule}</span></span>`}</div>`)}
+    ${data.reasons.map((r) => html`<div class="box">
+      ${r.code ? html`<div class="row" style="gap:10px;align-items:flex-start"><${Card} db=${db} code=${r.code} w=${44} h=${64} /><p class="txt">${r.text}</p></div>` : html`<p class="txt">${r.text}</p>`}
+      ${r.cardText && html`<p class="small muted" style="margin:0;line-height:1.5;white-space:pre-line">${r.cardText}</p>`}
+      ${r.rule && html`<span><span class="tag blue">${r.rule}</span></span>`}</div>`)}
     ${data.alt.length > 0 && html`<div class="stack" style="gap:6px"><h3 class="small muted" style="font:600 12px Inter">Cosa puoi fare invece</h3>
       ${data.alt.map((a) => html`<div class="btn opt" style="cursor:default">${a}</div>`)}</div>`}
     <p class="small muted" style="margin:0">Il motore applica il testo della carta e le regole Edison: le spiegazioni coprono i casi più comuni.</p>

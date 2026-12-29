@@ -34,7 +34,7 @@ export class Duel {
     this.turn = 0; this.turnPlayer = 0; this.phase = 0;
     this.lp = [0, 1].map((e) => scene.players[this.ui(e)].lp);
     this.chain = []; this.lastChain = []; this.selectHint = {}; this.eventHint = '';
-    this.decision = null; this.result = ''; this.retry = false; this.tributed = false; this.started = false;
+    this.decision = null; this.result = ''; this.retry = false; this.tributed = false; this.started = false; this.answers = [];
     this.puzzle = buildPuzzle(scene, db);
     this.engine = host.create(scene.seed || 1, 0, (text, type) => { if (type === 0) this.errors.push(text.trim()); });
     try {
@@ -46,7 +46,11 @@ export class Duel {
       this.engine.start();
       this.run();
       this.autoplay();
-      for (const [resp, chosen] of responses) { this.send(resp, chosen); this.autoplay(); }
+      for (const [resp, chosen] of responses) {
+        if (!chosen) continue; // automatic answers are given again by autoplay
+        this.answers.push(this.sigOf(resp));
+        this.send(resp, true); this.autoplay();
+      }
     } catch (e) { this.engine.close(); throw e; }
   }
 
@@ -126,8 +130,34 @@ export class Duel {
       if (!o || !o.response) throw new ChoiceError('Opzione non valida.');
       resp = o.response;
     }
+    this.answers.push(this.sigOf(resp, answer));
     this.send(resp, true);
     this.autoplay();
+  }
+
+  // What a choice meant (option text, card, zone), so "what if" duels can replay it by meaning, not by index.
+  sigOf(resp, answer = null) {
+    const d = this.decision, item = (o) => ({ label: o.label, code: o.code || 0, loc: o.loc ? `${o.loc.con}:${o.loc.loc}:${o.loc.seq}` : '' });
+    if (!d || d.kind === 'announce_card' || answer?.cancel || sameBytes(resp, d.cancel)) return { raw: resp };
+    if (d.pick && answer?.indices) return { kind: d.kind, items: answer.indices.map((i) => item(d.options[i])) };
+    const o = d.options.find((x) => x.response && sameBytes(x.response, resp));
+    return o ? { kind: d.kind, items: [item(o)] } : { raw: resp };
+  }
+  replayMeaning(answers) {
+    for (const a of answers) {
+      const d = this.decision;
+      if (!d) throw new ChoiceError('replay');
+      if (a.raw) { this.send(a.raw, true); this.autoplay(); continue; }
+      const used = new Set();
+      const idx = a.items.map((it) => {
+        const i = d.options.findIndex((o, j) => !used.has(j) && o.label === it.label && (o.code || 0) === it.code &&
+          (o.loc ? `${o.loc.con}:${o.loc.loc}:${o.loc.seq}` : '') === it.loc);
+        if (i < 0) throw new ChoiceError('replay');
+        used.add(i); return i;
+      });
+      if (d.kind !== a.kind) throw new ChoiceError('replay');
+      this.choose(d.pick ? { indices: idx } : { index: idx[0] });
+    }
   }
 
   multi(d, picks) {

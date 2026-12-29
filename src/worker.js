@@ -44,7 +44,7 @@ const handlers = {
     const keep = duel.responses.slice(0, chosen[Math.max(0, chosen.length - count)]).map(([r, c]) => [b64(r), c]);
     return start(scene, keep);
   },
-  explain: ({ ref, info }) => explain(duel, db, ref, info),
+  explain: ({ ref, info }) => explain(duel, db, ref, info, (alt) => new Duel(host, db, alt, [])),
 };
 
 self.onmessage = async (ev) => {

@@ -23,18 +23,53 @@ function kindName(type) {
   return 'Mostro';
 }
 
+const USE = new Set(['activate', 'spsummon', 'summon', 'mset', 'sset']);
+const usable = (d, code, ref) => !!d && d.options.some((o) => o.loc && USE.has(o.action) && o.code === code && o.loc.con === ref.player && o.loc.loc === ref.loc && o.loc.seq === ref.seq);
+const activates = (d, code, ref) => !!d && d.options.some((o) => o.loc && (o.action === 'activate' || o.action === 'spsummon') && o.code === code && o.loc.con === ref.player && o.loc.loc === ref.loc && o.loc.seq === ref.seq);
+
+// Which face-up cards of the scene stop this card: the duel is rebuilt without each of them, with the same
+// choices, and the engine is asked again. Only cards that make a difference are returned.
+export function blockers(duel, db, ref, code, makeDuel) {
+  const out = [];
+  const scene = duel.scene;
+  for (let p = 0; p < 2; p++) {
+    const ps = scene.players[p];
+    const cands = [
+      ...ps.monsters.map((m, i) => (m.pos !== 'set' ? ['monsters', i, m.code] : null)),
+      ...ps.st.map((st, i) => (st.faceup ? ['st', i, st.code] : null)),
+      ps.field && ps.field.faceup !== false ? ['field', 0, ps.field.code] : null,
+    ].filter(Boolean);
+    for (const [k, i, c] of cands) {
+      if (c === code && p === ref.player) continue;
+      const alt = structuredClone(scene);
+      if (k === 'field') alt.players[p].field = null; else alt.players[p][k].splice(i, 1);
+      let d2 = null;
+      try {
+        d2 = makeDuel(alt);
+        d2.replayMeaning(duel.answers);
+        const st = d2.decision;
+        const opts = st ? d2.state().decision : null;
+        if (opts && (activates(opts, code, ref) || (ref.loc !== 0x02 && usable(opts, code, ref)))) out.push({ code: c, player: p });
+      } catch { /* this "what if" can't be played the same way: no conclusion */ }
+      finally { if (d2) d2.close(); }
+    }
+  }
+  return out;
+}
+
 // ref: {player (app), loc (engine LOCATION), seq}; info: the board entry (pos, status) when on the field
-export function explain(duel, db, ref, info) {
+export function explain(duel, db, ref, info, makeDuel = null) {
   const st = duel.state(), d = duel.decision, code = info?.code || ref.code;
   const c = db.get(code), name = db.name(code);
   const type = c?.type || 0;
   const same = (o) => o.loc && o.code === code && o.loc.con === ref.player && o.loc.loc === ref.loc && o.loc.seq === ref.seq;
-  const can = !!d && d.options.some((o) => same(o) && o.action === 'activate');
+  const can = !!d && d.options.some((o) => same(o) && (o.action === 'activate' || o.action === 'spsummon'));
+  const verb = type & T.MONSTER ? 'usare' : 'attivare';
   const out = { code, name, can, title: '', reasons: [], alt: [] };
-  if (d) out.alt = d.options.filter((o) => o.action === 'activate' && o.loc?.con === ref.player && !same(o)).map((o) => o.label);
+  if (d) out.alt = d.options.filter((o) => (o.action === 'activate' || o.action === 'spsummon') && o.loc?.con === ref.player && !same(o)).map((o) => o.label);
   const add = (text, rule = '') => out.reasons.push({ text, rule });
-  if (can) { out.title = `Puoi attivare ${name} adesso`; add('Il motore la propone tra le azioni possibili in questo momento.'); return out; }
-  out.title = `Perché non puoi attivare ${name}?`;
+  if (can) { out.title = `Puoi ${verb} ${name} adesso`; add('Il motore la propone tra le azioni possibili in questo momento.'); return out; }
+  out.title = `Perché non puoi ${verb} ${name}?`;
   if (!d) { add('Il duello è finito.'); return out; }
   const chain = duel.chain, top = chain[chain.length - 1];
   const speed = speedOf(type), myTurn = st.turnPlayer === ref.player;
@@ -69,6 +104,12 @@ export function explain(duel, db, ref, info) {
   }
   if (!onField && ref.loc !== L.HAND && !(type & T.MONSTER)) {
     add('Da questa zona la carta non si può attivare, a meno che il suo testo non lo dica.', 'Regolamento base');
+  }
+  if (makeDuel && d.player === ref.player) {
+    for (const b of blockers(duel, db, ref, code, makeDuel)) {
+      out.reasons.unshift({ text: `Lo impedisce ${db.name(b.code)} (G${b.player + 1}): senza questa carta sul campo, il motore ti lascerebbe ${verb} ${name}.`,
+        rule: 'Effetto di un\'altra carta', code: b.code, cardText: db.text(b.code) });
+    }
   }
   if (!out.reasons.length || (out.reasons.length === 1 && out.reasons[0].rule === 'Priorità')) {
     add('Le condizioni scritte sulla carta non sono soddisfatte adesso: momento giusto, bersagli validi o costi da pagare. Il motore applica il testo della carta qui sotto e non la propone.', 'Testo della carta');
