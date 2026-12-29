@@ -44,6 +44,23 @@ const handlers = {
     const keep = duel.responses.slice(0, chosen[Math.max(0, chosen.length - count)]).map(([r, c]) => [b64(r), c]);
     return start(scene, keep);
   },
+  // The scene changed during a simulation (a card removed): rebuild it and replay the same choices by meaning;
+  // if they no longer fit, start again from the scene's beginning.
+  restage: ({ scene: sc }) => {
+    const old = duel ? duel.answers : [];
+    if (duel) duel.close();
+    duel = null; scene = sc;
+    try {
+      duel = new Duel(host, db, sc, []);
+      duel.replayMeaning(old);
+      return { state: snapshot(), kept: true };
+    } catch (e) {
+      if (e instanceof SceneError) throw e;
+      if (duel) duel.close();
+      duel = new Duel(host, db, sc, []);
+      return { state: snapshot(), kept: false };
+    }
+  },
   explain: ({ ref, info }) => explain(duel, db, ref, info, (alt) => new Duel(host, db, alt, [])),
 };
 

@@ -7,6 +7,19 @@ const L = { DECK: 0x01, HAND: 0x02, MZONE: 0x04, SZONE: 0x08, GRAVE: 0x10, REMOV
 const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08 | 0x10 | 0x20 | 0x40 | 0x80, 'BP'], [0x100, 'M2'], [0x200, 'EP']];
 const MULTI = new Set(['cards', 'tribute', 'sum', 'place', 'disfield', 'counter', 'sort', 'race', 'attribute']);
 const key = (l) => l && `${l.con}:${l.loc}:${l.seq}`;
+const codeOf = (x) => (typeof x === 'object' ? x.code : x);
+// Where a card on the board comes from in the starting scene, as [list, index], or null.
+function findInScene(scene, r) {
+  if (!scene || !r || r.player === undefined) return null;
+  const P = scene.players[r.player];
+  if (r.loc === L.MZONE) { const i = P.monsters.findIndex((m) => m.zone === r.seq && m.code === r.code); return i >= 0 ? ['monsters', i] : null; }
+  if (r.loc === L.SZONE && r.seq === 5) return P.field && P.field.code === r.code ? ['field', 0] : null;
+  if (r.loc === L.SZONE) { const i = P.st.findIndex((x) => x.zone === r.seq && x.code === r.code); return i >= 0 ? ['st', i] : null; }
+  const list = { [L.HAND]: 'hand', [L.GRAVE]: 'grave', [L.REMOVED]: 'banished', [L.EXTRA]: 'extra' }[r.loc];
+  if (!list) return null;
+  const i = P[list].findIndex((x) => codeOf(x) === r.code);
+  return i >= 0 ? [list, i] : null;
+}
 
 function useWide() {
   const q = useMemo(() => window.matchMedia('(min-width: 900px)'), []);
@@ -59,6 +72,15 @@ function App() {
   });
   const choose = (answer) => run(async () => { const st = await engine('choose', { answer }); keep(st, session.scene); setSheet(null); });
   const undo = () => run(async () => { const st = await engine('undo', { count: 1 }); keep(st, session.scene); });
+  const removeFromScene = (r) => run(async () => {
+    const path = findInScene(session?.scene, r);
+    if (!path) { say('Questa carta non era nella scena di partenza, quindi non posso toglierla.'); return; }
+    const s2 = structuredClone(session.scene), P = s2.players[r.player];
+    if (path[0] === 'field') P.field = null; else P[path[0]].splice(path[1], 1);
+    const res = await engine('restage', { scene: s2 });
+    setScene(s2); keep(res.state, s2); setSheet(null); setSide(null);
+    say(res.kept ? `Ho tolto ${db.name(r.code)} e rigiocato le stesse scelte.` : `Ho tolto ${db.name(r.code)}. Le scelte fatte non erano più possibili: la simulazione riparte dall'inizio.`, true);
+  });
   const openCard = (ref) => { if (wide) setSide(ref); else setSheet({ type: 'card', ref }); };
   const openWhy = (ref) => run(async () => { const data = await engine('explain', { ref, info: ref.info || null }); setSheet({ type: 'why', data, ref }); });
   const share = (sc = scene) => run(async () => {
@@ -80,7 +102,8 @@ function App() {
   else body = html`<${SceneScreen} ...${common} scene=${scene} setScene=${setScene} start=${startSim} resume=${session ? resume : null} ready=${engineReady} share=${share} />`;
 
   const inSim = screen === 'campo' || screen === 'log';
-  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} />`;
+  const remover = (r) => (inSim && findInScene(session?.scene, r) ? () => removeFromScene(r) : null);
+  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(side)} />`;
   return html`
     <div class=${wide ? 'wide' : ''}>
       <div class="shell">
@@ -90,7 +113,7 @@ function App() {
       ${sheet && html`<div class="veil" onClick=${(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
         <section class="sheet" role="dialog" aria-modal="true">
           <div class="grab" aria-hidden="true"></div>
-          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} close=${() => setSheet(null)} />`}
+          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(sheet.ref)} close=${() => setSheet(null)} />`}
           ${sheet.type === 'why' && html`<${WhyInfo} db=${db} data=${sheet.data} close=${() => setSheet(null)} />`}
           ${sheet.type === 'custom' && sheet.render(() => setSheet(null))}
         </section>
@@ -169,13 +192,13 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
       <div class="grid3">
         <label class="f">Turno di
           <select class="inp" value=${scene.turn} onChange=${(e) => upd((_, s) => { s.turn = +e.target.value; })}>
-            <option value="0">Giocatore 1</option><option value="1">Giocatore 2</option>
+            <option value="0">G1 (tu)</option><option value="1">G2</option>
           </select>
         </label>
         <label class="f">Fase
           <select class="inp" value=${scene.phase || 'm1'} onChange=${(e) => upd((_, s) => { s.phase = e.target.value; })}>
-            <option value="dp">Draw Phase</option><option value="sp">Standby Phase</option><option value="m1">Main Phase 1</option>
-            <option value="bp">Battle Phase</option><option value="ep">End Phase</option>
+            <option value="dp">Draw</option><option value="sp">Standby</option><option value="m1">Main 1</option>
+            <option value="bp">Battle</option><option value="ep">End</option>
           </select>
         </label>
         <label class="f">LP di G${tab + 1}
@@ -206,10 +229,13 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
           return html`<div class="zl">
             <span class="k">${label}</span>
             <span class="v">
-              ${list.map((it) => html`<button class="mini" onClick=${() => setEdit(it.path)}>
-                <${Card} db=${db} code=${it.code} w=${48} h=${70} down=${it.down} fs=${7} />
-                <span>${it.z !== undefined ? `${it.z + 1} · ` : ''}${db.name(it.code)}</span>
-              </button>`)}
+              ${list.map((it) => html`<div class="minibox">
+                <button class="mini" onClick=${() => setEdit(it.path)}>
+                  <${Card} db=${db} code=${it.code} w=${48} h=${70} down=${it.down} fs=${7} />
+                  <span>${it.z !== undefined ? `${it.z + 1} · ` : ''}${db.name(it.code)}</span>
+                </button>
+                <button class="rm" aria-label=${`Togli ${db.name(it.code)}`} onClick=${() => { upd((p) => { if (it.path[0] === 'field') p.field = null; else p[it.path[0]].splice(it.path[1], 1); }); say(`Tolta ${db.name(it.code)}.`, true); }}>−</button>
+              </div>`)}
               ${k === 'deck' && html`<span class="stepper small muted">
                 <button aria-label="Meno carte generiche" onClick=${() => upd((p) => { p.filler = Math.max(0, (p.filler || 0) - 5); })}>−</button>
                 ${P.filler || 0} carte generiche
@@ -432,7 +458,7 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
 
 // =====================================================================================
 // Card detail (sheet on phones, side panel on wide screens)
-function CardInfo({ db, r, sim, choose, openWhy, close }) {
+function CardInfo({ db, r, sim, choose, openWhy, close, onRemove }) {
   const [lang, setLang] = useState('it');
   useEffect(() => setLang('it'), [r?.code]);
   if (!r) return null;
@@ -464,6 +490,7 @@ function CardInfo({ db, r, sim, choose, openWhy, close }) {
       ${acts.length > 0 && html`<h3 class="small muted" style="font:600 12px Inter">Adesso puoi</h3>`}
       ${acts.map(([o, i]) => html`<button class="btn opt primary" onClick=${() => choose({ index: i })}><span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`)}
       ${!acts.some(([o]) => o.action === 'activate' || o.action === 'spsummon') && d && !(c && (c.type & TY.MONSTER) && (c.type & TY.NORMAL)) && html`<button class="btn opt" onClick=${() => openWhy(r)}><span>${c && (c.type & TY.MONSTER) ? 'Perché non posso usarla?' : 'Perché non posso attivarla?'}</span><span style="color:var(--acc)">›</span></button>`}
+    ${onRemove && html`<button class="btn ghost danger" onClick=${onRemove}>Togli dalla scena</button>`}
     </div>`}
   </div>`;
 }
