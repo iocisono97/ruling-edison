@@ -1,0 +1,46 @@
+# Simulatore ruling Edison
+
+App web per telefono: prepari una scena di Yu-Gi-Oh! (formato Edison, aprile 2010), la giochi e il motore di EDOPro applica le regole. Ti dice anche perché una carta non si può attivare.
+
+Funziona nel browser, senza server. Dopo la prima apertura funziona anche senza internet, tranne le immagini delle carte mai viste prima.
+
+## Metterla online con GitHub Pages (gratis)
+
+1. Crea un account su github.com, se non ce l'hai.
+2. In alto a destra premi **+**, poi **New repository**. Dagli un nome, per esempio `ruling-edison`, scegli **Public** e premi **Create repository**.
+3. Nella pagina del repository premi **uploading an existing file**. Da computer trascina dentro **il contenuto** di questa cartella: `index.html`, `sw.js`, le cartelle `src`, `data` e il resto. Non trascinare lo zip. Poi premi **Commit changes**.
+4. Vai su **Settings**, poi **Pages**. In **Branch** scegli `main` e la cartella `/ (root)`, poi premi **Save**.
+5. Dopo un minuto circa l'app è su `https://TUONOME.github.io/ruling-edison/`.
+
+Per installarla sul telefono, apri quel link:
+- **Android (Chrome):** menu ⋮, poi **Aggiungi a schermata Home** (oppure **Installa app**).
+- **iPhone (Safari):** tasto Condividi, poi **Aggiungi alla schermata Home**.
+
+Per gli aggiornamenti carichi i file nuovi nello stesso repository: l'app si aggiorna da sola alla prossima apertura con internet.
+
+## Cosa fa
+
+- **Prepara la scena:** cerca le carte in italiano o in inglese, mettile in mano, sul campo (Attacco, Difesa, coperte), nel Cimitero, tra i banditi, nel Deck o nell'Extra Deck. Scegli chi ha il turno, la fase da cui partire (Draw, Standby, Main Phase 1, Battle o End Phase) e i Life Point.
+- **Campo:** la simulazione parte dalla fase scelta. Le carte che puoi usare si illuminano. Toccandole le leggi in grande, con il cambio **IT/EN** solo per quella carta.
+- **Perché?:** il "?" sulle carte coperte che non puoi attivare spiega il motivo, per esempio la velocità degli effetti, una carta settata in questo turno o il Damage Step.
+- **Cosa è successo:** tutta la catena passo per passo, più le note Edison sulle carte della scena (testo pre-errata, limitate).
+- **Annulla:** torna indietro di una scelta.
+- **Calcolatore LP:** con dado e moneta. Resta salvato anche se esci per guardare un ruling.
+- **Scene salvate e condivisione:** salvi le scene sul telefono e le mandi agli amici con un link.
+
+## Limiti di questa prima versione
+
+- Non si può ancora segnare "Evocazione Normale già usata".
+- Gli equipaggiamenti si collegano solo a un tuo mostro.
+- I testi delle scelte del motore sono in italiano. Le descrizioni dei singoli effetti, quando una carta ne ha più di uno, sono ancora in inglese.
+- Le spiegazioni del "Perché?" coprono i casi più comuni. Negli altri casi rimandano al testo della carta.
+
+## Da dove viene
+
+- **Motore delle regole:** ygopro-core di EDOPro (edo9300/ygopro-core, AGPL-3.0), compilato per il browser. Contiene le nostre modifiche per Edison: costi in LP che non possono portare a 0, trigger di fase annullati che si riattivano, più catene prima del calcolo dei danni. Le modifiche sono in `sorgenti/motore-edison.patch`.
+- **Script delle carte:** Project Ignis CardScripts (AGPL-3.0), più le nostre versioni Edison in `sorgenti/script-edison`.
+- **Dati delle carte:** Project Ignis BabelCDB. Nomi e testi italiani da YGOJSON. Banlist di marzo 2010 da DawnbrandBots/yaml-yugi-limit-regulation.
+- **Immagini:** caricate da YGOPRODeck quando servono, e poi salvate sul telefono.
+- **Interfaccia:** Preact + htm (MIT, Apache-2.0). Font Inter e Space Grotesk (SIL Open Font License).
+
+Il codice è pubblico con licenza AGPL-3.0, come il motore su cui si basa. Yu-Gi-Oh! è un marchio di Konami: questo progetto non è affiliato a Konami.
