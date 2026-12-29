@@ -1,0 +1,28 @@
+import asyncio
+from playwright.async_api import async_playwright
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        pg = await ctx.new_page()
+        await pg.goto("http://127.0.0.1:8765/index.html")
+        await pg.wait_for_selector("text=Avvia la simulazione", timeout=60000)
+        await pg.get_by_label("Cerca una carta").fill("giudizio")
+        await pg.wait_for_timeout(300)
+        await pg.screenshot(path="/tmp/shots/a-ricerca.png")
+        await pg.get_by_label("Cerca una carta").fill("")
+        await pg.screenshot(path="/tmp/shots/b-scena.png")
+        w = await b.new_context(viewport={"width": 1280, "height": 860})
+        pw = await w.new_page()
+        await pw.goto("http://127.0.0.1:8765/index.html")
+        await pw.wait_for_selector("text=Avvia la simulazione", timeout=60000)
+        await pw.get_by_label("Cerca una carta").fill("Vorse Raider")
+        await pw.locator(".res").first.click()
+        await pw.get_by_role("button", name="Mano", exact=True).click()
+        await pw.get_by_role("button", name="Avvia la simulazione").click()
+        await pw.wait_for_selector("text=cosa fai?", timeout=30000)
+        await pw.locator(".hand.me button").first.click()
+        await pw.wait_for_timeout(300)
+        await pw.screenshot(path="/tmp/shots/c-largo.png")
+        await b.close()
+asyncio.run(main())
