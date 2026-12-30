@@ -5,6 +5,7 @@ import { T } from './scenario.js';
 import { LOCATION as L } from './engine.js';
 import { STATUS_SET_TURN } from './duel.js';
 import { speedOf, kindName } from './explain.js';
+import { RULINGS } from './rulings.js';
 
 const ET = { ACTIVATE: 0x10, FLIP: 0x20, IGNITION: 0x40, TRIGGER_O: 0x80, QUICK_O: 0x100, TRIGGER_F: 0x200, QUICK_F: 0x400, SINGLE: 0x1 };
 const TRIGGER = ET.TRIGGER_O | ET.TRIGGER_F | ET.FLIP, QUICK = ET.QUICK_O | ET.QUICK_F;
@@ -93,6 +94,11 @@ function eventText(duel, db, effs) {
 
 // option: the entry of duel.decision.options, or null for a yes/no question about an effect.
 export function whyCan(duel, db, index, copyDuel) {
+  const text = reason(duel, db, index, copyDuel), o = duel.decision?.options[index];
+  const tip = text && o?.action === 'activate' && o.loc?.loc === L.MZONE && RULINGS[o.code]?.how(db, duel.board()[o.loc.con]);
+  return tip ? `${text} ${tip}` : text;
+}
+function reason(duel, db, index, copyDuel) {
   const d = duel.decision, o = index === null ? { ...d, action: 'activate' } : d?.options[index];
   if (!d || !o?.code || !['activate', 'spsummon'].includes(o.action)) return null;
   const name = db.name(o.code), type = db.get(o.code)?.type || 0, G = `G${d.player + 1}`, myTurn = duel.ui(duel.turnPlayer) === d.player;

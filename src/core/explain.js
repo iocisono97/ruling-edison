@@ -3,6 +3,7 @@
 import { T } from './scenario.js';
 import { LOCATION as L } from './engine.js';
 import { STATUS_SET_TURN } from './duel.js';
+import { RULINGS } from './rulings.js';
 
 const SPELL_SPEED_1 = T.SPELL; // Normal/Continuous/Equip/Field/Ritual Spells (not Quick-Play)
 export function speedOf(type) {
@@ -124,7 +125,10 @@ export function explain(duel, db, ref, info, makeDuel = null) {
   if (!onField && ref.loc !== L.HAND && !(type & T.MONSTER)) {
     add('Da questa zona la carta non si può attivare, a meno che il suo testo non lo dica.', 'Regolamento base');
   }
-  if (makeDuel && d.player === ref.player) {
+  // The card's own ruling, when it has one, says it all: without it, look for a card that stops this one.
+  const own = ref.loc === L.MZONE && myTurn && (st.phase === 0x04 || st.phase === 0x100) && !(info?.pos & 0xa) ? RULINGS[code]?.why(db, duel.board()[ref.player]) || [] : [];
+  own.forEach((r) => add(r.text, r.rule));
+  if (makeDuel && d.player === ref.player && !own.length) {
     for (const b of blockers(duel, db, ref, code, makeDuel)) {
       out.reasons.unshift({ text: `Lo impedisce ${db.name(b.code)} (G${b.player + 1}): senza questa carta sul campo, il motore ti lascerebbe ${verb} ${name}.`,
         rule: 'Effetto di un\'altra carta', code: b.code, cardText: db.text(b.code) });

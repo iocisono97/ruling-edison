@@ -326,4 +326,14 @@ export const casi = {
     const r = run({ phase: 'ds', attack: [0, 0], p1: { monsters: [E], st: [DW], hand: ['Krebons'] }, p2: { monsters: [[RYKO, 'set']] } }, [[1, 'activate', DW, { to: RYKO }]]);
     eq(r.chains, [[E], [RYKO, DW]]); eq(r.p1.monsters, [E]); eq(r.p2.grave, []); eq(r.p2.deck, 21);
   },
+  // Lumina: the target must already be in the Graveyard before the discard; the discarded monster can then be chosen.
+  C74() {
+    const L = 'Lumina, Lightsworn Summoner', J = 'Jain, Lightsworn Paladin', C = 'Celestia, Lightsworn Angel';
+    const s = (grave, hand = [J]) => ({ p1: { monsters: [L], hand, grave } });
+    no(run(s([])).offered(1, L), 'Cimitero vuoto'); no(run(s([C])).offered(1, L), 'solo Celestia'); no(run(s([V])).offered(1, L), 'nessun Fedele della Luce');
+    no(run(s([LYLA], [])).offered(1, L), 'mano vuota');
+    let r = run(s([LYLA]), [[1, 'activate', L, { pick: [J] }]]); eq(r.p1.monsters, [L, J]); eq(r.p1.grave, [LYLA]);
+    r = run(s([LYLA, C]), [[1, 'activate', L, { pick: [LYLA] }]]); eq(r.p1.monsters, [L, LYLA]); eq(r.p1.grave.sort(), [C, J].sort());
+    assert.throws(() => run(s([LYLA], [C]), [[1, 'activate', L, { pick: [C] }], [1, 'activate', L]]), /Mossa non possibile/, 'una volta per turno');
+  },
 };

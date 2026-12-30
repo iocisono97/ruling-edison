@@ -18,7 +18,7 @@ Per installarla sul telefono, apri quel link:
 
 Per gli aggiornamenti carichi i file nuovi nello stesso posto: apri la cartella `ruling-edison` estratta dallo zip, seleziona **tutto quello che c'è dentro** e trascinalo nella pagina di caricamento. Se trascini la cartella intera, GitHub crea una seconda copia in una sottocartella e l'app vera resta quella vecchia.
 
-Il numero di versione (per esempio `v.0008`) è scritto nella pagina iniziale, sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
+Il numero di versione (per esempio `v.0009`) è scritto nella pagina iniziale, sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
 
 ## Cosa fa
 
@@ -42,9 +42,11 @@ Il numero di versione (per esempio `v.0008`) è scritto nella pagina iniziale, s
 
 ## Test
 
-I casi Edison della tabella (C01-C73, senza quelli Goat) sono in `sorgenti/test/edison/casi.mjs`. Per ricontrollarli tutti, con Node.js 22 o più recente: `node sorgenti/test/edison/esegui.mjs`. Per uno solo: `node sorgenti/test/edison/esegui.mjs C23`. Vanno rilanciati dopo ogni modifica al motore o agli script delle carte.
+I casi Edison della tabella (C01-C73, senza quelli Goat, più C74 su Lumina) sono in `sorgenti/test/edison/casi.mjs`. Per ricontrollarli tutti, con Node.js 22 o più recente: `node sorgenti/test/edison/esegui.mjs`. Per uno solo: `node sorgenti/test/edison/esegui.mjs C23`. Vanno rilanciati dopo ogni modifica al motore o agli script delle carte.
 
 Pagina iniziale, opzioni, link condivisi e uso offline si provano con `sorgenti/test/home.mjs` (serve Playwright e l'app servita sulla porta 8765).
+
+Le spiegazioni scritte per una singola carta (per ora Lumina) sono in `src/core/rulings.js` e si controllano con `node sorgenti/test/ruling-carte.mjs`.
 
 Le frasi di "Perché posso?" si controllano con `node sorgenti/test/perche.mjs` (con `-v` le stampa tutte).
 
