@@ -106,6 +106,8 @@ export const I = {
   search: () => svg(html`<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>`, 18),
   share: () => svg(html`<circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path>`),
   folder: () => svg(html`<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path>`),
+  home: () => svg(html`<path d="M4 11l8-7 8 7"></path><path d="M6 9.5V20h12V9.5"></path>`),
+  gear: () => svg(html`<path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="3"></circle><circle cx="8" cy="17" r="3"></circle>`),
   close: () => svg(html`<path d="M6 6l12 12M18 6L6 18"></path>`),
   info: () => svg(html`<circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.5"></path>`, 18),
   check: () => svg(html`<path d="M5 12l5 5 9-10"></path>`, 14),

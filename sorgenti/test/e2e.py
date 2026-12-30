@@ -10,6 +10,7 @@ async def main():
         pg.on("console", lambda m: errors.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
         pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         await pg.goto(URL)
+        await pg.get_by_role("button", name="Inizia simulazione").click()
         await pg.wait_for_selector("text=Prepara la scena", timeout=30000)
         await pg.wait_for_selector("text=Avvia la simulazione", timeout=60000)
         async def add(name, dest, player=None):

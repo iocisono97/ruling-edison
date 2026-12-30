@@ -3,6 +3,8 @@ import { html, render, useState, useEffect, useMemo, useRef } from './vendor/pre
 import { CardDB } from './core/db.js';
 import { emptyScene, emptyPlayer } from './core/scenario.js';
 import { engine, store, encodeScene, decodeScene, Card, TY, isExtraType, typeLine, stats, edisonTags, I } from './ui.js';
+import { options, play, playLog } from './options.js';
+import { HomeScreen, OptionsScreen } from './home.js';
 
 const L = { DECK: 0x01, HAND: 0x02, MZONE: 0x04, SZONE: 0x08, GRAVE: 0x10, REMOVED: 0x20, EXTRA: 0x40 };
 const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08, 'BP'], ['ds', 'DS'], [0x100, 'M2'], [0x200, 'EP']];
@@ -57,8 +59,8 @@ function App() {
   const [db, setDb] = useState(null);
   const [engineReady, setEngineReady] = useState(false);
   const [fatal, setFatal] = useState('');
-  const [screen, setScreen] = useState('scena');
-  const [prev, setPrev] = useState('scena');
+  const [screen, setScreen] = useState(() => (options().home && !location.hash.startsWith('#s=') ? 'home' : 'scena')); // a shared link opens its scene
+  const [prev, setPrev] = useState('home');
   const [scene, setScene0] = useState(() => store.get('scene', emptyScene()));
   const [sim, setSim] = useState(null);
   const [session, setSession] = useState(() => store.get('session', null));
@@ -90,12 +92,12 @@ function App() {
     setBusy(true);
     try { await fn(); } catch (e) { say(e.message); } finally { setBusy(false); }
   };
-  const startSim = () => run(async () => { const st = await engine('start', { scene }); keep(st, scene); setSide(null); go('campo'); });
+  const startSim = () => run(async () => { const st = await engine('start', { scene }); keep(st, scene); setSide(null); play('start'); go('campo'); });
   const resume = () => run(async () => {
     if (!sim) { const st = await engine('start', { scene: session.scene, responses: session.responses }); keep(st, session.scene); }
     go('campo');
   });
-  const choose = (answer) => run(async () => { const st = await engine('choose', { answer }); keep(st, session.scene); setSheet(null); });
+  const choose = (answer) => run(async () => { const seen = sim.log.length, st = await engine('choose', { answer }); playLog(st.log.slice(seen)); keep(st, session.scene); setSheet(null); });
   const undo = () => run(async () => { const st = await engine('undo', { count: 1 }); keep(st, session.scene); });
   const removeFromScene = (r) => run(async () => {
     const path = findInScene(session?.scene, r);
@@ -115,24 +117,27 @@ function App() {
   });
 
   if (fatal) return html`<div class="app"><div class="loading"><p>${fatal}</p><button class="btn" onClick=${() => location.reload()}>Riprova</button></div></div>`;
-  if (!db) return html`<div class="app"><div class="loading"><div class="spin"></div><p>Carico le carte…</p></div></div>`;
+  if (!db && screen !== 'home' && screen !== 'opzioni') return html`<div class="app"><div class="loading"><div class="spin"></div><p>Carico le carte…</p></div></div>`;
 
   const common = { db, say, go, openCard, openWhy, busy };
   let body;
-  if (screen === 'scena') body = html`<${SceneScreen} ...${common} scene=${scene} setScene=${setScene} start=${startSim} resume=${session ? resume : null} ready=${engineReady} share=${share} />`;
+  if (screen === 'home') body = html`<${HomeScreen} ...${common} resume=${session ? resume : null} ready=${engineReady && !!db} version=${VERSION} />`;
+  else if (screen === 'opzioni') body = html`<${OptionsScreen} back=${() => go(prev)} />`;
+  else if (screen === 'scena') body = html`<${SceneScreen} ...${common} scene=${scene} setScene=${setScene} start=${startSim} resume=${session ? resume : null} ready=${engineReady} share=${share} />`;
   else if (screen === 'campo' && sim) body = html`<${FieldScreen} ...${common} sim=${sim} choose=${choose} undo=${undo} />`;
   else if (screen === 'log' && sim) body = html`<${LogScreen} ...${common} sim=${sim} back=${() => go('campo')} scene=${session?.scene} />`;
-  else if (screen === 'calc') body = html`<${CalcScreen} back=${() => go(prev === 'calc' ? 'scena' : prev)} />`;
-  else if (screen === 'salvate') body = html`<${SavedScreen} ...${common} scene=${scene} setScene=${setScene} share=${share} />`;
+  else if (screen === 'calc') body = html`<${CalcScreen} back=${() => go(prev)} />`;
+  else if (screen === 'salvate') body = html`<${SavedScreen} ...${common} back=${() => go(prev)} scene=${scene} setScene=${setScene} share=${share} />`;
   else body = html`<${SceneScreen} ...${common} scene=${scene} setScene=${setScene} start=${startSim} resume=${session ? resume : null} ready=${engineReady} share=${share} />`;
 
   const inSim = screen === 'campo' || screen === 'log';
   const remover = (r) => (inSim && findInScene(session?.scene, r) ? () => removeFromScene(r) : null);
+  const showSide = wide && screen !== 'home' && screen !== 'opzioni';
   const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(side)} />`;
   return html`
-    <div class=${wide ? 'wide' : ''}>
+    <div class=${showSide ? 'wide' : ''}>
       <div class="shell">
-        ${wide && html`<aside class="side" aria-label="Carta selezionata">${side ? panel : html`<p class="empty">Tocca una carta per vederla qui in grande, con il testo e quello che puoi farci.</p>`}</aside>`}
+        ${showSide && html`<aside class="side" aria-label="Carta selezionata">${side ? panel : html`<p class="empty">Tocca una carta per vederla qui in grande, con il testo e quello che puoi farci.</p>`}</aside>`}
         <div class="app">${newer && html`<div class="update" role="status"><span>C'è la versione ${newer}</span><button class="btn small" onClick=${() => location.reload()}>Aggiorna</button></div>`}${body}</div>
       </div>
       ${sheet && html`<div class="veil" onClick=${(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
@@ -204,9 +209,9 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
   return html`
     <header class="pad stack" style="padding-top:18px">
       <div class="row" style="justify-content:space-between">
-        <div><h1 style="font-size:22px;white-space:nowrap">Prepara la scena</h1><span class="ver">${VERSION}</span></div>
+        <div><h1 style="font-size:22px;white-space:nowrap">Prepara la scena</h1><span class="ver">Edison · ${VERSION}</span></div>
         <div class="row">
-          <span class="chip">Edison</span>
+          <button class="icon box" aria-label="Pagina iniziale" onClick=${() => go('home')}>${I.home()}</button>
           <button class="icon box" aria-label="Scene salvate" onClick=${() => go('salvate')}>${I.folder()}</button>
           <button class="icon box" aria-label="Calcolatore Life Point" onClick=${() => go('calc')}>${I.calc()}</button>
         </div>
@@ -507,8 +512,8 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
 // =====================================================================================
 // Card detail (sheet on phones, side panel on wide screens)
 function CardInfo({ db, r, sim, choose, openWhy, close, onRemove }) {
-  const [lang, setLang] = useState('it');
-  useEffect(() => setLang('it'), [r?.code]);
+  const [lang, setLang] = useState(options().cardLang);
+  useEffect(() => setLang(options().cardLang), [r?.code]);
   if (!r) return null;
   const code = r.code, c = db.get(code);
   const hasIt = !!(c?.name_it && (c.text_it || !c.preerrata));
@@ -625,12 +630,12 @@ function CalcScreen({ back }) {
 }
 
 // =====================================================================================
-function SavedScreen({ db, scene, setScene, share, go, say }) {
+function SavedScreen({ setScene, share, go, say, back }) {
   const [list, setList] = useState(() => store.get('saved', []));
   const del = (i) => { const l = list.filter((_, j) => j !== i); setList(l); store.set('saved', l); };
   const count = (sc) => sc.players.reduce((a, p) => a + p.hand.length + p.monsters.length + p.st.length + p.grave.length + p.banished.length + p.extra.length + p.deck.length + (p.field ? 1 : 0), 0);
   return html`
-    <header class="top"><button class="icon" aria-label="Indietro" onClick=${() => go('scena')}>${I.back()}</button>
+    <header class="top"><button class="icon" aria-label="Indietro" onClick=${back}>${I.back()}</button>
       <div class="grow"><span class="t1">Scene salvate</span><span class="t2">Sul tuo telefono</span></div></header>
     <main class="pad stack">
       ${!list.length && html`<p class="muted">Nessuna scena salvata. Dalla preparazione della scena premi "Salva".</p>`}
