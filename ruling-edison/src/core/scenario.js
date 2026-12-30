@@ -106,6 +106,13 @@ export function buildPuzzle(scene, db) {
       add(c, e, 'LOCATION_FZONE', 0, ps.field.faceup === false ? 'POS_FACEDOWN' : 'POS_FACEUP');
     }
   }
+  if (scene.phase === 'ds') {
+    const me = scene.players[scene.turn], opp = scene.players[1 - scene.turn], a = scene.attack || {};
+    const attacker = me.monsters.find((m) => m.zone === a.zone);
+    if (!attacker) throw new SceneError(`Per partire dal Damage Step scegli il mostro di G${scene.turn + 1} che attacca.`);
+    if ((attacker.pos || 'atk') !== 'atk') throw new SceneError(`${db.name(attacker.code)} deve essere in Posizione di Attacco per attaccare.`);
+    if (opp.monsters.length && !opp.monsters.some((m) => m.zone === a.target)) throw new SceneError('Per partire dal Damage Step scegli il mostro attaccato.');
+  }
   for (const [v, eq, e, name] of equips) { // equip.side: 0 = own monster, 1 = opponent's
     const target = placed[`${eq.side ? 1 - e : e}:m${eq.zone}`];
     if (!target) throw new SceneError(`${name}: non c'è un mostro da equipaggiare in quella zona.`);

@@ -155,3 +155,4 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--mu
 
 .minibox{position:relative}
 .minibox .rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:2px solid var(--s1);background:#5A2626;color:#FFD0C7;font:700 16px/1 Inter,sans-serif;display:flex;align-items:center;justify-content:center;padding:0;z-index:3}
+.battle{display:flex;flex-direction:column;gap:2px;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:13px}

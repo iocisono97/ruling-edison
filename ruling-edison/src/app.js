@@ -4,7 +4,7 @@ import { emptyScene, emptyPlayer } from './core/scenario.js';
 import { engine, store, encodeScene, decodeScene, Card, TY, isExtraType, typeLine, stats, edisonTags, I } from './ui.js';
 
 const L = { DECK: 0x01, HAND: 0x02, MZONE: 0x04, SZONE: 0x08, GRAVE: 0x10, REMOVED: 0x20, EXTRA: 0x40 };
-const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08 | 0x10 | 0x20 | 0x40 | 0x80, 'BP'], [0x100, 'M2'], [0x200, 'EP']];
+const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08, 'BP'], ['ds', 'DS'], [0x100, 'M2'], [0x200, 'EP']];
 const MULTI = new Set(['cards', 'tribute', 'sum', 'place', 'disfield', 'counter', 'sort', 'race', 'attribute']);
 const key = (l) => l && `${l.con}:${l.loc}:${l.seq}`;
 const codeOf = (x) => (typeof x === 'object' ? x.code : x);
@@ -198,13 +198,14 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
         <label class="f">Fase
           <select class="inp" value=${scene.phase || 'm1'} onChange=${(e) => upd((_, s) => { s.phase = e.target.value; })}>
             <option value="dp">Draw</option><option value="sp">Standby</option><option value="m1">Main 1</option>
-            <option value="bp">Battle</option><option value="ep">End</option>
+            <option value="bp">Battle</option><option value="ds">Damage Step</option><option value="ep">End</option>
           </select>
         </label>
         <label class="f">LP di G${tab + 1}
           <input class="inp" inputmode="numeric" value=${P.lp} onInput=${(e) => upd((p) => { p.lp = Math.max(1, parseInt(e.target.value.replace(/\D/g, '') || '0', 10)); })} />
         </label>
       </div>
+      ${scene.phase === 'ds' && html`<${AttackPicker} db=${db} scene=${scene} upd=${upd} />`}
       <p class="small muted" style="margin:0">La simulazione parte dalla fase scelta. Se lì non c'è niente da decidere, va avanti fino alla prima scelta.</p>
     </header>
 
@@ -305,6 +306,22 @@ function EditSheet({ db, P, path, upd, close, openCard }) {
   </${Sheet}>`;
 }
 
+function AttackPicker({ db, scene, upd }) {
+  const me = scene.players[scene.turn], opp = scene.players[1 - scene.turn], a = scene.attack || {};
+  const label = (m) => `${m.zone + 1} · ${db.name(m.code)}`;
+  return html`<div class="grid2">
+    <label class="f">Attacca (G${scene.turn + 1})
+      <select class="inp" value=${a.zone ?? ''} onChange=${(e) => upd((_, s) => { s.attack = { ...(s.attack || {}), zone: e.target.value === '' ? undefined : +e.target.value }; })}>
+        <option value="">Scegli…</option>${[...me.monsters].sort((x, y) => x.zone - y.zone).map((m) => html`<option value=${m.zone}>${label(m)}</option>`)}
+      </select></label>
+    <label class="f">Attaccato (G${2 - scene.turn})
+      <select class="inp" value=${opp.monsters.length ? a.target ?? '' : 'direct'} onChange=${(e) => upd((_, s) => { s.attack = { ...(s.attack || {}), target: e.target.value === '' ? undefined : +e.target.value }; })}>
+        ${opp.monsters.length ? html`<option value="">Scegli…</option>` : html`<option value="direct">Attacco diretto</option>`}
+        ${[...opp.monsters].sort((x, y) => x.zone - y.zone).map((m) => html`<option value=${m.zone}>${label(m)}</option>`)}
+      </select></label>
+  </div>`;
+}
+
 function EquipPicker({ db, entry, set }) {
   // equips only to the same player's monsters here; enough for most rulings
   return html`<p class="small muted" style="margin:0">Equipaggiamento: per ora si collega a un tuo mostro, zona:
@@ -336,7 +353,8 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
   }, [sim]);
   const multi = d && MULTI.has(d.kind);
   const B = sim.board;
-  const phaseOn = (bits) => (sim.phase & bits) !== 0;
+  const inDS = (sim.step || '').startsWith('ds');
+  const phaseOn = (bits) => (bits === 'ds' ? inDS : bits === 0x08 ? sim.phase === 0x08 && !inDS : (sim.phase & bits) !== 0);
 
   const tapZone = (player, loc, seq, info) => {
     const k = key({ con: player, loc, seq });
@@ -388,7 +406,7 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
   return html`
     <header class="top">
       <button class="icon" aria-label="Torna alla scena" onClick=${() => go('scena')}>${I.back()}</button>
-      <div class="grow"><span class="t1">G${sim.turnPlayer + 1} · ${sim.phaseName}</span><span class="t2">Turno ${sim.turn} · regole Edison</span></div>
+      <div class="grow"><span class="t1">${sim.stepMain || sim.phaseName}${sim.stepSub ? html`<span style="font-weight:500;color:var(--acc)">: ${sim.stepSub}</span>` : ''}</span><span class="t2">Turno di G${sim.turnPlayer + 1} · regole Edison</span></div>
       <button class="icon box" aria-label="Calcolatore Life Point" onClick=${() => go('calc')}>${I.calc()}</button>
       <button class="icon box" aria-label="Cosa è successo" onClick=${() => go('log')}>${I.history()}</button>
       <button class="icon box" aria-label="Annulla l'ultima scelta" disabled=${!sim.choices || busy} onClick=${undo}>${I.undo()}</button>
@@ -423,7 +441,12 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
     <button class="btn primary" onClick=${() => go('scena')}>Torna alla scena</button></section>`;
   const who = html`<span class=${`who ava g${d.player + 1}`} style="width:26px;height:26px;line-height:26px">G${d.player + 1}</span>`;
   const chain = sim.chain.length > 0 && html`<div class="chainlist">${sim.chain.map((c) => html`<span><b>C${c.chain}</b> ${db.name(c.code)} · G${c.player + 1}${c.status ? ` · ${c.status}` : ''}</span>`)}</div>`;
-  const head = html`${chain}<div class="dtitle">${who}<div class="stack" style="gap:2px"><h2>${d.title}</h2>
+  const B = sim.board, bt = sim.battle;
+  const cur = (x) => x && (x.loc.loc === 0x04 ? B[x.loc.con].monsters[x.loc.seq] : null);
+  const fighter = (x, calcAtk) => { const c = cur(x); const atk = c && c.code === x.code ? c.atk : calcAtk; return html`<b>${db.name(x.code)}</b>${atk !== undefined && atk !== null ? html` <span class="muted">ATK ${atk}</span>` : ''}`; };
+  const battle = bt && html`<div class="battle" aria-label="Battaglia in corso"><span class="small muted">${bt.calc ? 'Calcolo dei danni fatto' : 'Battaglia'}</span>
+    <span>${fighter(bt.a, bt.calc?.a)} → ${bt.t ? fighter(bt.t, bt.calc?.t) : html`<b>attacco diretto</b>`}</span></div>`;
+  const head = html`${battle}${chain}<div class="dtitle">${who}<div class="stack" style="gap:2px"><h2>${d.title}</h2>
     ${d.kind === 'chain' && d.empty && html`<span class="small muted">Nessuna carta attivabile adesso. Tocca il "?" su una carta per sapere perché.</span>`}</div></div>`;
   if (d.kind === 'announce_card') {
     const res = q.trim().length >= 2 ? db.search(q, 8) : [];
