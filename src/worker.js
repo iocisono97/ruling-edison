@@ -5,6 +5,7 @@ import { CardDB } from './core/db.js';
 import { Duel, ChoiceError } from './core/duel.js';
 import { SceneError } from './core/scenario.js';
 import { explain } from './core/explain.js';
+import { whyCan } from './core/why.js';
 
 let host, db, duel = null, scene = null;
 const b64 = (u8) => { let s = ''; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
@@ -61,6 +62,8 @@ const handlers = {
       return { state: snapshot(), kept: false };
     }
   },
+  // One short sentence on why an offered option is possible; index null: the effect of a yes/no question.
+  whyCan: ({ index }) => whyCan(duel, db, index, () => new Duel(host, db, scene, duel.responses)),
   explain: ({ ref, info }) => explain(duel, db, ref, info, (alt) => new Duel(host, db, alt, [])),
 };
 

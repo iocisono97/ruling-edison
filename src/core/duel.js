@@ -64,6 +64,13 @@ export class Duel {
   ui(e) { return (e + this.scene.turn) % 2; } // engine player -> app player
   who(e) { return `G${this.ui(e) + 1}`; }
   close() { this.engine.close(); }
+  // Runs a small Lua script and returns what it prints. Only for throwaway copies of a duel (see why.js).
+  ask_lua(src) {
+    const out = [], before = this.engine.duel.onLog;
+    this.engine.duel.onLog = (text) => out.push(text.trim());
+    try { this.engine.load(src, 'why.lua'); } finally { this.engine.duel.onLog = before; }
+    return out;
+  }
   ensureValid() {
     if (this.errors.length) throw new EngineFault('Errore del motore o di uno script: la simulazione non è affidabile. ' + this.errors.slice(-3).join(' | '));
   }
@@ -229,7 +236,7 @@ export class Duel {
     const D = (kind, title, options, more = {}) => ({ kind, player: this.ui(p), title, options, pick: null, auto: null, cancel: null, hint, ...more });
     switch (m.name) {
       case 'SELECT_IDLECMD': {
-        const o = d.activate.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, idle(5, i), c.code, c.loc, { action: 'activate', sub: this.effect(c.desc, c.code) }));
+        const o = d.activate.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, idle(5, i), c.code, c.loc, { action: 'activate', desc: c.desc, sub: this.effect(c.desc, c.code) }));
         for (const [k, key, verb, action] of [[0, 'summon', 'Evocazione Normale di', 'summon'], [1, 'spsummon', 'Evocazione Speciale di', 'spsummon'],
           [3, 'mset', 'Posiziona coperto', 'mset'], [4, 'sset', 'Setta', 'sset'], [2, 'repos', 'Cambia posizione di', 'repos']])
           d[key].forEach((c, i) => o.push(cardOpt(`${verb} ${this.name(c.code)}`, idle(k, i), c.code, c.loc, { action })));
@@ -238,7 +245,7 @@ export class Duel {
         return D('idle', `${who}, ${PHASES[this.phase] || 'Main Phase'}: cosa fai?`, o);
       }
       case 'SELECT_BATTLECMD': {
-        const o = d.activate.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, idle(0, i), c.code, c.loc, { action: 'activate', sub: this.effect(c.desc, c.code) }));
+        const o = d.activate.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, idle(0, i), c.code, c.loc, { action: 'activate', desc: c.desc, sub: this.effect(c.desc, c.code) }));
         d.attack.forEach((c, i) => o.push(cardOpt(`Attacca con ${this.name(c.code)}`, idle(1, i), c.code, c.loc, { action: 'attack', sub: c.direct ? 'può attaccare direttamente' : '' })));
         if (d.to_m2) o.push(opt('Vai alla Main Phase 2', idle(2), { action: 'phase' }));
         if (d.to_ep) o.push(opt('Termina il turno', idle(3), { action: 'phase' }));
@@ -250,7 +257,7 @@ export class Duel {
         else if (timing & TIMING.DAMAGE_STEP && this.step === 'ds_start') this.step = 'ds_before';
         else if (timing & TIMING.ATTACK) this.step = 'declare';
         else if (timing & TIMING.BATTLE_PHASE && this.step === 'declare') this.step = 'before_ds';
-        const o = d.chains.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, i32(i), c.code, c.loc, { action: 'activate', sub: this.effect(c.desc, c.code) }));
+        const o = d.chains.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, i32(i), c.code, c.loc, { action: 'activate', desc: c.desc, sub: this.effect(c.desc, c.code) }));
         let title, auto = null;
         if (d.forced) {
           title = `${who} deve attivare un effetto obbligatorio: quale va prima in catena?`;
@@ -268,7 +275,7 @@ export class Duel {
       case 'SELECT_EFFECTYN': {
         const t = this.effectText(d.desc, d.code);
         return D('yesno', `${who}: usare l'effetto di ${this.label(d.code, d.loc)}?${t && !/activate/i.test(t) ? ` (${t})` : ''}`,
-          [opt('Sì', i32(1)), opt('No', i32(0))], { code: d.code, loc: this.uiLoc(d.loc) });
+          [opt('Sì', i32(1)), opt('No', i32(0))], { code: d.code, loc: this.uiLoc(d.loc), desc: d.desc });
       }
       case 'SELECT_YESNO':
         return D('yesno', `${who}: ${this.effectText(d.desc) || 'sì o no?'}`, [opt('Sì', i32(1)), opt('No', i32(0))]);
@@ -477,7 +484,7 @@ export class Duel {
       board: this.board(), chain: this.chain.map(({ code, player, chain, status, from, loc, type }) => ({ code, player, chain, status, from, loc, type })),
       lastChain: this.lastChain.map(({ code, player, chain, status, type }) => ({ code, player, chain, status, type })),
       log: this.log, result: this.result, choices: this.responses.filter(([, c]) => c).length,
-      decision: d && { kind: d.kind, player: d.player, title: d.title, hint: d.hint, pick: d.pick, cancel: !!d.cancel, empty: !!d.empty, chainWindow: !!d.chainWindow,
+      decision: d && { kind: d.kind, player: d.player, title: d.title, code: d.kind === 'yesno' ? d.code || 0 : 0, hint: d.hint, pick: d.pick, cancel: !!d.cancel, empty: !!d.empty, chainWindow: !!d.chainWindow,
         options: d.options.map((o) => ({ label: o.label, sub: o.sub || '', code: o.code || 0, loc: o.loc || null, action: o.action || '' })) },
     };
   }
