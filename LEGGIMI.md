@@ -18,10 +18,12 @@ Per installarla sul telefono, apri quel link:
 
 Per gli aggiornamenti carichi i file nuovi nello stesso posto: apri la cartella `ruling-edison` estratta dallo zip, seleziona **tutto quello che c'è dentro** e trascinalo nella pagina di caricamento. Se trascini la cartella intera, GitHub crea una seconda copia in una sottocartella e l'app vera resta quella vecchia.
 
-Il numero di versione (per esempio `v.0007`) è scritto sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
+Il numero di versione (per esempio `v.0008`) è scritto nella pagina iniziale, sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
 
 ## Cosa fa
 
+- **Pagina iniziale:** da qui inizi una simulazione, riprendi l'ultima, apri le scene salvate, il calcolatore e le opzioni. Un link condiviso apre invece direttamente la sua scena.
+- **Opzioni:** suoni e volume, vibrazione (dove il telefono la permette), sfondo, animazioni, testo grande, lingua del testo delle carte, pagina iniziale all'apertura. Restano salvate sul dispositivo. I suoni sono generati dall'app, senza file audio.
 - **Prepara la scena:** cerca le carte in italiano o in inglese, mettile in mano, sul campo (Attacco, Difesa, coperte), nel Cimitero, tra i banditi, nel Deck o nell'Extra Deck. Scegli chi ha il turno, la fase da cui partire (Draw, Standby, Main Phase 1, Battle o End Phase) e i Life Point.
 - **Campo:** la simulazione parte dalla fase scelta. Le carte che puoi usare si illuminano. Toccandole le leggi in grande, con il cambio **IT/EN** solo per quella carta.
 - **Perché?:** il "?" sulle carte coperte che non puoi attivare spiega il motivo, per esempio la velocità degli effetti, una carta settata in questo turno o il Damage Step.
@@ -41,6 +43,8 @@ Il numero di versione (per esempio `v.0007`) è scritto sotto "Prepara la scena"
 ## Test
 
 I casi Edison della tabella (C01-C73, senza quelli Goat) sono in `sorgenti/test/edison/casi.mjs`. Per ricontrollarli tutti, con Node.js 22 o più recente: `node sorgenti/test/edison/esegui.mjs`. Per uno solo: `node sorgenti/test/edison/esegui.mjs C23`. Vanno rilanciati dopo ogni modifica al motore o agli script delle carte.
+
+Pagina iniziale, opzioni, link condivisi e uso offline si provano con `sorgenti/test/home.mjs` (serve Playwright e l'app servita sulla porta 8765).
 
 Le frasi di "Perché posso?" si controllano con `node sorgenti/test/perche.mjs` (con `-v` le stampa tutte).
 

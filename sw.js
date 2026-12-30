@@ -4,7 +4,7 @@ importScripts('src/version.js');
 const PREFIX = `edison-app-${new URL('./', location).pathname}-`;
 const APP = PREFIX + self.EDISON_VERSION, IMAGES = 'edison-images';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'src/version.js', 'src/app.js', 'src/ui.js', 'src/worker.js', 'src/styles.css', 'src/fonts.css', 'src/fonts/inter.woff2', 'src/fonts/space-grotesk.woff2',
+  'src/version.js', 'src/app.js', 'src/ui.js', 'src/options.js', 'src/home.js', 'src/worker.js', 'src/styles.css', 'src/fonts.css', 'src/fonts/inter.woff2', 'src/fonts/space-grotesk.woff2',
   'src/vendor/preact-htm.js', 'src/core/ocgcore.mjs', 'src/core/ocgcore.wasm', 'src/core/engine.js', 'src/core/messages.js',
   'src/core/scenario.js', 'src/core/duel.js', 'src/core/db.js', 'src/core/explain.js', 'src/core/why.js',
   'data/cards.json', 'data/scripts.json', 'data/strings.json'];
