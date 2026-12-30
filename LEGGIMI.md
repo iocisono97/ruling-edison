@@ -27,6 +27,7 @@ Il numero di versione (per esempio `v.0008`) è scritto nella pagina iniziale, s
 - **Prepara la scena:** cerca le carte in italiano o in inglese, mettile in mano, sul campo (Attacco, Difesa, coperte), nel Cimitero, tra i banditi, nel Deck o nell'Extra Deck. Scegli chi ha il turno, la fase da cui partire (Draw, Standby, Main Phase 1, Battle o End Phase) e i Life Point.
 - **Campo:** la simulazione parte dalla fase scelta. Le carte che puoi usare si illuminano. Toccandole le leggi in grande, con il cambio **IT/EN** solo per quella carta.
 - **Perché?:** il "?" sulle carte coperte che non puoi attivare spiega il motivo, per esempio la velocità degli effetti, una carta settata in questo turno o il Damage Step.
+- **Perché posso?:** il "?" accanto a una carta attivabile spiega in una frase perché si può usare adesso (il momento, l'evento che la innesca, la velocità). Se il motivo non si ricava con certezza, la frase resta generica.
 - **Cosa è successo:** tutta la catena passo per passo, più le note Edison sulle carte della scena (testo pre-errata, limitate).
 - **Annulla:** torna indietro di una scelta.
 - **Calcolatore LP:** con dado e moneta. Resta salvato anche se esci per guardare un ruling.
@@ -44,6 +45,8 @@ Il numero di versione (per esempio `v.0008`) è scritto nella pagina iniziale, s
 I casi Edison della tabella (C01-C73, senza quelli Goat) sono in `sorgenti/test/edison/casi.mjs`. Per ricontrollarli tutti, con Node.js 22 o più recente: `node sorgenti/test/edison/esegui.mjs`. Per uno solo: `node sorgenti/test/edison/esegui.mjs C23`. Vanno rilanciati dopo ogni modifica al motore o agli script delle carte.
 
 Pagina iniziale, opzioni, link condivisi e uso offline si provano con `sorgenti/test/home.mjs` (serve Playwright e l'app servita sulla porta 8765).
+
+Le frasi di "Perché posso?" si controllano con `node sorgenti/test/perche.mjs` (con `-v` le stampa tutte).
 
 Regole del motore attive in `DUEL_MODE_EDISON` che nessun caso può distinguere, perché con le altre regole Edison accese non cambiano nulla o non riguardano carte dell'epoca: `DUEL_OCG_OBSOLETE_IGNITION` (contenuta in `DUEL_TCG_FAST_EFFECT_IGNITION`), `DUEL_TCG_SEGOC_NONPUBLIC` (superata da `DUEL_TRIGGER_WHEN_PRIVATE_KNOWLEDGE`), `DUEL_SPSUMMON_ONCE_OLD_NEGATE` (nessuna carta Edison usa quel limite). Per `DUEL_RETURN_TO_DECK_TRIGGERS` non abbiamo trovato una scena in cui cambi il risultato: C72 e C73, sullo stesso tema, passano anche senza.
 

@@ -110,6 +110,7 @@ function App() {
   });
   const openCard = (ref) => { if (wide) setSide(ref); else setSheet({ type: 'card', ref }); };
   const openWhy = (ref) => run(async () => { const data = await engine('explain', { ref, info: ref.info || null }); setSheet({ type: 'why', data, ref }); });
+  const askWhyCan = (index) => engine('whyCan', { index });
   const share = (sc = scene) => run(async () => {
     const url = `${location.origin}${location.pathname}#s=${await encodeScene(sc)}`;
     if (navigator.share) { try { await navigator.share({ title: 'Scena Edison', url }); return; } catch { /* cancelled */ } }
@@ -119,7 +120,7 @@ function App() {
   if (fatal) return html`<div class="app"><div class="loading"><p>${fatal}</p><button class="btn" onClick=${() => location.reload()}>Riprova</button></div></div>`;
   if (!db && screen !== 'home' && screen !== 'opzioni') return html`<div class="app"><div class="loading"><div class="spin"></div><p>Carico le carte…</p></div></div>`;
 
-  const common = { db, say, go, openCard, openWhy, busy };
+  const common = { db, say, go, openCard, openWhy, askWhyCan, busy };
   let body;
   if (screen === 'home') body = html`<${HomeScreen} ...${common} resume=${session ? resume : null} ready=${engineReady && !!db} version=${VERSION} />`;
   else if (screen === 'opzioni') body = html`<${OptionsScreen} back=${() => go(prev)} />`;
@@ -133,7 +134,7 @@ function App() {
   const inSim = screen === 'campo' || screen === 'log';
   const remover = (r) => (inSim && findInScene(session?.scene, r) ? () => removeFromScene(r) : null);
   const showSide = wide && screen !== 'home' && screen !== 'opzioni';
-  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(side)} />`;
+  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} askWhyCan=${askWhyCan} onRemove=${remover(side)} />`;
   return html`
     <div class=${showSide ? 'wide' : ''}>
       <div class="shell">
@@ -143,7 +144,7 @@ function App() {
       ${sheet && html`<div class="veil" onClick=${(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
         <section class="sheet" role="dialog" aria-modal="true">
           <div class="grab" aria-hidden="true"></div>
-          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(sheet.ref)} close=${() => setSheet(null)} />`}
+          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} askWhyCan=${askWhyCan} onRemove=${remover(sheet.ref)} close=${() => setSheet(null)} />`}
           ${sheet.type === 'why' && html`<${WhyInfo} db=${db} data=${sheet.data} close=${() => setSheet(null)} />`}
           ${sheet.type === 'custom' && sheet.render(() => setSheet(null))}
         </section>
@@ -367,7 +368,7 @@ function Sheet({ close, children }) {
 
 // =====================================================================================
 // Field
-function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
+function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, askWhyCan, busy }) {
   const d = sim.decision;
   const [sel, setSel] = useState([]);
   useEffect(() => setSel([]), [sim]);
@@ -452,7 +453,7 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
     </section>
     ${pbar(0)}
     ${handRow(0, 'me')}
-    <${DecisionPanel} db=${db} sim=${sim} choose=${choose} sel=${sel} setSel=${setSel} busy=${busy} go=${go} />
+    <${DecisionPanel} db=${db} sim=${sim} choose=${choose} sel=${sel} setSel=${setSel} busy=${busy} go=${go} askWhyCan=${askWhyCan} />
     ${pileView && html`<${Sheet} close=${() => setPile(null)}>
       <h2 style="font-size:18px">${pileView.label} di G${pileView.player + 1}</h2>
       ${!pileView.list.length && html`<p class="muted">Vuoto.</p>`}
@@ -464,9 +465,32 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
   `;
 }
 
-function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
+// An option with a "?" beside it: one tap opens a short sentence on why the card can be used now.
+const canAsk = (o) => o.code > 0 && (o.action === 'activate' || o.action === 'spsummon');
+function useWhyCan(sim, ask) {
+  const [why, setWhy] = useState(null); // {index, text}
+  const last = useRef(null);
+  last.current = sim;
+  useEffect(() => setWhy(null), [sim]);
+  const toggle = async (index) => {
+    if (why && why.index === index) { setWhy(null); return; }
+    let text = null;
+    try { text = await ask(index); } catch { /* the sentence below covers it */ }
+    if (last.current === sim) setWhy({ index, text: text || 'Il motore la propone tra le azioni possibili in questo momento.' });
+  };
+  return [why, toggle];
+}
+function WhyOption({ index, label, why, toggle, children }) {
+  const open = !!why && why.index === index;
+  return html`<div class="ask"><div class="askrow">${children}
+    <button class="btn askb" aria-expanded=${open} aria-label=${`Perché posso? ${label}`} onClick=${() => toggle(index)}>?</button></div>
+    ${open && html`<p class="askt" role="status">${why.text}</p>`}</div>`;
+}
+
+function DecisionPanel({ db, sim, choose, sel, setSel, busy, go, askWhyCan }) {
   const d = sim.decision;
   const [q, setQ] = useState('');
+  const [why, toggleWhy] = useWhyCan(sim, askWhyCan);
   if (!d) return html`<section class="panel"><h2 style="font-size:17px">Duello finito</h2><p class="muted" style="margin:0">${sim.result}</p>
     <button class="btn primary" onClick=${() => go('scena')}>Torna alla scena</button></section>`;
   const who = html`<span class=${`who ava g${d.player + 1}`} style="width:26px;height:26px;line-height:26px">G${d.player + 1}</span>`;
@@ -502,16 +526,20 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
       ${d.cancel && html`<button class="btn ghost" onClick=${() => choose({ cancel: true })}>Annulla</button>`}
     </section>`;
   }
+  const option = (o, i) => html`<button class=${`btn opt ${o.action === 'activate' ? 'primary' : ''} ${o.action === 'pass' || o.action === 'phase' ? 'ghost' : ''}`} disabled=${busy} onClick=${() => choose({ index: i })}>
+      <span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`;
+  // "Use the effect of X?": the "?" goes beside the Yes button
+  const asks = (o, i) => (d.kind === 'yesno' && d.code ? i === 0 : canAsk(o));
   return html`<section class="panel">${head}
-    <div class="stack" style="gap:8px">${d.options.map((o, i) => html`<button class=${`btn opt ${o.action === 'activate' ? 'primary' : ''} ${o.action === 'pass' || o.action === 'phase' ? 'ghost' : ''}`} disabled=${busy} onClick=${() => choose({ index: i })}>
-      <span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`)}</div>
+    <div class="stack" style="gap:8px">${d.options.map((o, i) => (asks(o, i) ? html`<${WhyOption} index=${d.kind === 'yesno' ? null : i} label=${d.kind === 'yesno' ? d.title : o.label} why=${why} toggle=${toggleWhy}>${option(o, i)}</${WhyOption}>` : option(o, i)))}</div>
     ${d.cancel && html`<button class="btn ghost" onClick=${() => choose({ cancel: true })}>Annulla</button>`}
   </section>`;
 }
 
 // =====================================================================================
 // Card detail (sheet on phones, side panel on wide screens)
-function CardInfo({ db, r, sim, choose, openWhy, close, onRemove }) {
+function CardInfo({ db, r, sim, choose, openWhy, askWhyCan, close, onRemove }) {
+  const [why, toggleWhy] = useWhyCan(sim, askWhyCan);
   const [lang, setLang] = useState(options().cardLang);
   useEffect(() => setLang(options().cardLang), [r?.code]);
   if (!r) return null;
@@ -541,7 +569,8 @@ function CardInfo({ db, r, sim, choose, openWhy, close, onRemove }) {
     <div class="box"><h3>Testo${c?.preerrata ? ' del 2010' : ''}${lang === 'it' && !c?.text_it ? ' (solo in inglese)' : ''}</h3><p class="txt">${text}</p></div>
     ${sim && r.loc && html`<div class="stack" style="gap:8px">
       ${acts.length > 0 && html`<h3 class="small muted" style="font:600 12px Inter">Adesso puoi</h3>`}
-      ${acts.map(([o, i]) => html`<button class="btn opt primary" onClick=${() => choose({ index: i })}><span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`)}
+      ${acts.map(([o, i]) => { const b = html`<button class="btn opt primary" onClick=${() => choose({ index: i })}><span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`;
+        return canAsk(o) ? html`<${WhyOption} index=${i} label=${o.label} why=${why} toggle=${toggleWhy}>${b}</${WhyOption}>` : b; })}
       ${!acts.some(([o]) => o.action === 'activate' || o.action === 'spsummon') && d && !(c && (c.type & TY.MONSTER) && (c.type & TY.NORMAL)) && html`<button class="btn opt" onClick=${() => openWhy(r)}><span>${c && (c.type & TY.MONSTER) ? 'Perché non posso usarla?' : 'Perché non posso attivarla?'}</span><span style="color:var(--acc)">›</span></button>`}
     ${onRemove && html`<button class="btn ghost danger" onClick=${onRemove}>Togli dalla scena</button>`}
     </div>`}

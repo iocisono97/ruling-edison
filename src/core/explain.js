@@ -10,7 +10,7 @@ export function speedOf(type) {
   if (type & T.SPELL) return type & T.QUICKPLAY ? 2 : 1;
   return 0; // monster effects: depends on the effect
 }
-function kindName(type) {
+export function kindName(type) {
   if (type & T.TRAP) return type & T.COUNTER ? 'Contro-Trappola' : type & T.CONTINUOUS ? 'Trappola Continua' : 'Trappola Normale';
   if (type & T.SPELL) {
     if (type & T.QUICKPLAY) return 'Magia Rapida';
@@ -116,6 +116,8 @@ export function explain(duel, db, ref, info, makeDuel = null) {
     if (st2NegatesInDS && /annull|negat/i.test(c?.text_it + ' ' + c?.text_en)) {
       add(`In Edison le Magie e Trappole a velocità 2 che annullano un'attivazione (es. ${N('My Body as a Shield')}) non si possono usare in nessun momento del Damage Step.`, 'Damage Step');
     }
+  } else if (ref.loc === L.HAND && type & T.MONSTER && /during the damage step[^]*from your hand/i.test(c?.text_en || '') && !/except during the damage step/i.test(c.text_en)) {
+    add(`L'effetto di ${name} dalla mano si attiva solo durante il Damage Step, e adesso non ci siete.${/EFFECT_FLAG_DAMAGE_CAL/.test(db.script(`c${code}.lua`) || '') ? ' Una volta dentro, il giocatore sceglie il momento: dall\'inizio del Damage Step fino al calcolo dei danni compreso.' : ''}`, 'Damage Step');
   } else if (step === 'before_ds' && type & T.TRAP) {
     add(`L'attacco è già stato dichiarato e ci sono state risposte: le carte che si attivano "quando un mostro dichiara un attacco" (es. ${N('Mirror Force')}) potevano essere usate solo in risposta alla dichiarazione.`, 'Battle Step');
   }
