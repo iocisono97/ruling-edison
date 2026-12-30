@@ -1,7 +1,7 @@
 // Which G2 cards the engine offers at each Battle Phase moment (Edison 7-timing Damage Step checks).
 import { load } from './node_env.mjs';
-import { Duel, STEPS } from '../src/core/duel.js';
-import { emptyScene } from '../src/core/scenario.js';
+import { Duel, STEPS } from '../../src/core/duel.js';
+import { emptyScene } from '../../src/core/scenario.js';
 const { host, db } = await load();
 const code = (n) => { const r = db.search(n, 1)[0]; if (!r) throw new Error(n); return r.code; };
 export function scene(phase = 'bp') {

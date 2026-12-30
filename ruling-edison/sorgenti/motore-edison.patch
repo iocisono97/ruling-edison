@@ -1,7 +1,8 @@
-diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/field.cpp core-edison/field.cpp
---- vendor/ygopro-core/field.cpp	2026-12-29 09:50:30.218834394 +0100
-+++ core-edison/field.cpp	2026-12-29 10:11:54.632903270 +0100
-@@ -2385,6 +2385,9 @@
+diff --git a/field.cpp b/field.cpp
+index 22e3178..841be98 100644
+--- a/field.cpp
++++ b/field.cpp
+@@ -2385,6 +2385,9 @@ int32_t field::check_lp_cost(uint8_t playerid, uint32_t lp) {
  	if(effect_replace_check(EFFECT_LPCOST_REPLACE, e))
  		return TRUE;
  	//cost[playerid].amount += val;
@@ -11,10 +12,11 @@ diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/field.cpp core-edi
  	if(val <= player[playerid].lp)
  		return TRUE;
  	return FALSE;
-diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/ocgapi_constants.h core-edison/ocgapi_constants.h
---- vendor/ygopro-core/ocgapi_constants.h	2026-12-29 09:50:30.220356076 +0100
-+++ core-edison/ocgapi_constants.h	2026-12-29 11:13:13.278965442 +0100
-@@ -413,6 +413,11 @@
+diff --git a/ocgapi_constants.h b/ocgapi_constants.h
+index cdc0f4c..553b713 100644
+--- a/ocgapi_constants.h
++++ b/ocgapi_constants.h
+@@ -413,6 +413,14 @@
  #define DUEL_TCG_FAST_EFFECT_IGNITION 0x400000000
  #define DUEL_EXTRA_DECK_RITUAL 0x800000000
  #define DUEL_NORMAL_SUMMON_FACEUP_DEF 0x1000000000
@@ -23,13 +25,17 @@ diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/ocgapi_constants.h
 +#define DUEL_REACTIVATE_NEGATED_PHASE_TRIGGERS 0x4000000000
 +/* Edison: only one manual chain from damage calculation on; several before it (substeps 1-3) */
 +#define DUEL_MULTI_CHAIN_BEFORE_DAMAGE_CAL 0x8000000000
++/* Edison: battle damage triggers (substep 5) get their own chain, before Flip Effects and
++   "after damage calculation" triggers (substep 6) */
++#define DUEL_BATTLE_DAMAGE_SUBSTEP 0x10000000000
  #define DUEL_MODE_SPEED        (DUEL_3_COLUMNS_FIELD | DUEL_NO_MAIN_PHASE_2 | DUEL_TRAP_MONSTERS_NOT_USE_ZONE | DUEL_TRIGGER_ONLY_IN_LOCATION)
  #define DUEL_MODE_RUSH         (DUEL_3_COLUMNS_FIELD | DUEL_NO_MAIN_PHASE_2 | DUEL_NO_STANDBY_PHASE | DUEL_1ST_TURN_DRAW | DUEL_INVERTED_QUICK_PRIORITY | DUEL_DRAW_UNTIL_5 | DUEL_NO_HAND_LIMIT | DUEL_UNLIMITED_SUMMONS | DUEL_TRAP_MONSTERS_NOT_USE_ZONE | DUEL_TRIGGER_ONLY_IN_LOCATION | DUEL_EXTRA_DECK_RITUAL)
  #define DUEL_MODE_MR1          (DUEL_OCG_OBSOLETE_IGNITION | DUEL_1ST_TURN_DRAW | DUEL_1_FACEUP_FIELD | DUEL_SPSUMMON_ONCE_OLD_NEGATE | DUEL_RETURN_TO_DECK_TRIGGERS | DUEL_CANNOT_SUMMON_OATH_OLD)
-diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/processor.cpp core-edison/processor.cpp
---- vendor/ygopro-core/processor.cpp	2026-12-29 09:50:30.220356076 +0100
-+++ core-edison/processor.cpp	2026-12-29 11:13:13.278598773 +0100
-@@ -2312,7 +2312,7 @@
+diff --git a/processor.cpp b/processor.cpp
+index ab8a51d..1e1587c 100644
+--- a/processor.cpp
++++ b/processor.cpp
+@@ -2312,7 +2312,7 @@ bool field::process(Processors::BattleCommand& arg) {
  			message->write<uint8_t>(HINT_EVENT);
  			message->write<uint8_t>(1);
  			message->write<uint64_t>(40);
@@ -38,7 +44,7 @@ diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/processor.cpp core
  		}
  		return FALSE;
  	}
-@@ -2353,7 +2353,7 @@
+@@ -2353,7 +2353,7 @@ bool field::process(Processors::BattleCommand& arg) {
  			message->write<uint8_t>(1);
  			message->write<uint64_t>(41);
  			core.hint_timing[infos.turn_player] = TIMING_DAMAGE_STEP;
@@ -47,7 +53,16 @@ diff -ruN '--exclude=.git' '--exclude=*.o' vendor/ygopro-core/processor.cpp core
  		}
  		return FALSE;
  	}
-@@ -4134,6 +4134,36 @@
+@@ -2582,7 +2582,7 @@ bool field::process(Processors::BattleCommand& arg) {
+ 		}
+ 		core.selfdes_disabled = false;
+ 		adjust_all();
+-		if(is_flag(DUEL_6_STEP_BATLLE_STEP)) {
++		if(is_flag(DUEL_6_STEP_BATLLE_STEP) || is_flag(DUEL_BATTLE_DAMAGE_SUBSTEP)) {
+ 			//EVENT_BATTLE_END was here, but this timing does not exist in Master Rule 3+
+ 			if(!core.effect_damage_step) {
+ 				auto message = pduel->new_message(MSG_HINT);
+@@ -4134,6 +4134,36 @@ bool field::process(Processors::SolveChain& arg) {
  			core.new_ochain.remove_if([chaincount = cait->chain_count](const chain& ch) { return ch.evt.event_code == EVENT_CHAINING && ch.evt.event_value == chaincount; });
  			raise_event(nullptr, EVENT_CHAIN_NEGATED, peffect, 0, cait->triggering_player, cait->triggering_player, cait->chain_count);
  			process_instant_event();

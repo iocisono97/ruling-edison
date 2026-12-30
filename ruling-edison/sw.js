@@ -1,6 +1,6 @@
 // Offline support: the app, the engine and the card data are stored on the first visit;
 // card pictures are stored the first time each one is shown.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const APP = `edison-app-${VERSION}`, IMAGES = 'edison-images';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'src/app.js', 'src/ui.js', 'src/worker.js', 'src/styles.css', 'src/fonts.css', 'src/fonts/inter.woff2', 'src/fonts/space-grotesk.woff2',

@@ -20,7 +20,7 @@ export const START_PHASES = { dp: 0x01, sp: 0x02, m1: 0x04, bp: 0x08, ds: 0x20, 
 export const STEPS = {
   start: ['Battle Phase', 'Start Step'], declare: ['Battle Step', 'dichiarazione d\'attacco'], before_ds: ['Battle Step', 'prima del Damage Step'],
   ds_start: ['Damage Step', 'inizio'], ds_before: ['Damage Step', 'prima del calcolo dei danni'], ds_calc: ['Damage Step', 'calcolo dei danni'],
-  ds_after: ['Damage Step', 'dopo il calcolo dei danni'], ds_end: ['Damage Step', 'fine'], battle_step: ['Battle Step', ''],
+  ds_after: ['Damage Step', 'dopo il calcolo dei danni'], ds_effects: ['Damage Step', 'risoluzione degli effetti'], ds_end: ['Damage Step', 'fine'], battle_step: ['Battle Step', ''],
 };
 const TIMING = { ATTACK: 0x1000, DAMAGE_STEP: 0x2000, DAMAGE_CAL: 0x4000, BATTLE_PHASE: 0x1000000 };
 
@@ -246,7 +246,7 @@ export class Duel {
       }
       case 'SELECT_CHAIN': {
         const timing = d.hint | d.hint_opponent;
-        if (timing & TIMING.DAMAGE_CAL) this.step = 'ds_calc';
+        if (timing & TIMING.DAMAGE_CAL && !['ds_after', 'ds_effects', 'ds_end'].includes(this.step)) this.step = 'ds_calc';
         else if (timing & TIMING.DAMAGE_STEP && this.step === 'ds_start') this.step = 'ds_before';
         else if (timing & TIMING.ATTACK) this.step = 'declare';
         else if (timing & TIMING.BATTLE_PHASE && this.step === 'declare') this.step = 'before_ds';
@@ -424,7 +424,7 @@ export class Duel {
   hint(d) {
     const { type, player, value } = d;
     if (type === HINT.SELECTMSG) this.selectHint[player] = value;
-    else if (type === HINT.EVENT) this.eventHint = this.effectText(value);
+    else if (type === HINT.EVENT) { this.eventHint = this.effectText(value); if (value === 43 && this.step === 'ds_after') this.step = 'ds_effects'; }
     else if (type === HINT.OPSELECTED && value) this.say(`Scelto: ${this.effectText(value) || value}`, { kind: 'info' });
     else if (type === HINT.MESSAGE) { const t = this.effectText(value); if (t) this.say(t, { kind: 'info' }); }
     else if (type === HINT.CODE) this.say(`${this.who(player)} dichiara ${this.name(value)}`, { kind: 'info' });
@@ -432,7 +432,7 @@ export class Duel {
   }
   move(d) {
     const { from: src, to: dst, reason } = d, name = this.name(d.code);
-    if (this.step === 'ds_after' && reason & R.BATTLE) this.step = 'ds_end';
+    if ((this.step === 'ds_after' || this.step === 'ds_effects') && reason & R.BATTLE) this.step = 'ds_end';
     if ((dst.loc === L.MZONE || dst.loc === L.SZONE) && (reason & (R.SUMMON | R.SPSUMMON) || !reason)) return;
     if (!dst.loc) { this.say(`${name} (${this.where(src)}) esce dal duello`, { kind: 'move' }); return; }
     if (dst.loc & L.OVERLAY) { this.say(`${name} diventa materiale Xyz`, { kind: 'move' }); return; }

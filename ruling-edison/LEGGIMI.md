@@ -35,9 +35,15 @@ Per gli aggiornamenti carichi i file nuovi nello stesso repository: l'app si agg
 - I testi delle scelte del motore sono in italiano. Le descrizioni dei singoli effetti, quando una carta ne ha più di uno, sono ancora in inglese.
 - Le spiegazioni del "Perché?" coprono i casi più comuni. Negli altri casi rimandano al testo della carta.
 
+## Test
+
+I casi Edison della tabella (C01-C73, senza quelli Goat) sono in `sorgenti/test/edison/casi.mjs`. Per ricontrollarli tutti, con Node.js 22 o più recente: `node sorgenti/test/edison/esegui.mjs`. Per uno solo: `node sorgenti/test/edison/esegui.mjs C23`. Vanno rilanciati dopo ogni modifica al motore o agli script delle carte.
+
+Regole del motore attive in `DUEL_MODE_EDISON` che nessun caso può distinguere, perché con le altre regole Edison accese non cambiano nulla o non riguardano carte dell'epoca: `DUEL_OCG_OBSOLETE_IGNITION` (contenuta in `DUEL_TCG_FAST_EFFECT_IGNITION`), `DUEL_TCG_SEGOC_NONPUBLIC` (superata da `DUEL_TRIGGER_WHEN_PRIVATE_KNOWLEDGE`), `DUEL_SPSUMMON_ONCE_OLD_NEGATE` (nessuna carta Edison usa quel limite). Per `DUEL_RETURN_TO_DECK_TRIGGERS` non abbiamo trovato una scena in cui cambi il risultato: C72 e C73, sullo stesso tema, passano anche senza.
+
 ## Da dove viene
 
-- **Motore delle regole:** ygopro-core di EDOPro (edo9300/ygopro-core, AGPL-3.0), compilato per il browser. Contiene le nostre modifiche per Edison: costi in LP che non possono portare a 0, trigger di fase annullati che si riattivano, più catene prima del calcolo dei danni. Le modifiche sono in `sorgenti/motore-edison.patch`.
+- **Motore delle regole:** ygopro-core di EDOPro (edo9300/ygopro-core, AGPL-3.0), compilato per il browser. Contiene le nostre modifiche per Edison: costi in LP che non possono portare a 0, trigger di fase annullati che si riattivano, più catene prima del calcolo dei danni, catene separate dopo il calcolo dei danni (prima gli effetti da danno da combattimento, poi gli effetti Scoperta). Le modifiche sono in `sorgenti/motore-edison.patch` (sul commit e7f3e9b di ygopro-core) e si compila con `sorgenti/build-wasm.sh`.
 - **Script delle carte:** Project Ignis CardScripts (AGPL-3.0), più le nostre versioni Edison in `sorgenti/script-edison`.
 - **Dati delle carte:** Project Ignis BabelCDB. Nomi e testi italiani da YGOJSON. Banlist di marzo 2010 da DawnbrandBots/yaml-yugi-limit-regulation.
 - **Immagini:** caricate da YGOPRODeck quando servono, e poi salvate sul telefono.

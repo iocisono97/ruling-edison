@@ -1,7 +1,7 @@
 // In the Damage Step: monster effects and Counter Traps that negate an activation must be offered (Edison).
 import { load } from './node_env.mjs';
-import { Duel } from '../src/core/duel.js';
-import { emptyScene } from '../src/core/scenario.js';
+import { Duel } from '../../src/core/duel.js';
+import { emptyScene } from '../../src/core/scenario.js';
 const { host, db } = await load();
 const code = (n) => { const r = db.search(n, 1)[0]; if (!r) throw new Error(n); return r.code; };
 const s = emptyScene(); s.phase = 'ds';

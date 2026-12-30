@@ -108,7 +108,10 @@ export function explain(duel, db, ref, info, makeDuel = null) {
     } else if (step === 'ds_calc') {
       add(`Siete al calcolo dei danni: si forma una sola catena. In Edison qui si possono attivare solo effetti di mostri che modificano ATK o DEF (es. ${N('Injection Fairy Lily')}, ${N('Honest')}, ${N('Blackwing - Kalut the Moon Shadow')}), Contro-Trappole, carte che dicono di attivarsi durante il calcolo dei danni (es. ${N('Kuriboh')}) ed effetti di mostri che annullano un'attivazione. Le Magie e Trappole che modificano ATK o DEF, come ${N('Shrink')}, qui non si possono più attivare.`, 'Damage Step');
     } else {
-      add('Il calcolo dei danni è già avvenuto: ogni momento rimasto del Damage Step ha una sola catena. In Edison qui si attivano solo Contro-Trappole, effetti che si innescano adesso (danno da combattimento, effetti Scoperta, mostri distrutti in battaglia) ed effetti di mostri che annullano un\'attivazione.', 'Damage Step');
+      const now = step === 'ds_after' ? `effetti che si innescano per il danno da combattimento (es. ${N('Gorz the Emissary of Darkness')}, ${N('Don Zaloog')})`
+        : step === 'ds_effects' ? `effetti Scoperta (es. ${N('Ryko, Lightsworn Hunter')}), effetti che si innescano dopo aver combattuto (es. ${N('D.D. Warrior Lady')})`
+          : `effetti che si innescano per i mostri distrutti in battaglia (es. ${N('Mystic Tomato')}) o alla fine del Damage Step`;
+      add(`Il calcolo dei danni è già avvenuto. In Edison gli effetti si attivano in tre momenti separati, ognuno con la sua catena: prima quelli da danno da combattimento, poi gli effetti Scoperta, infine quelli dei mostri distrutti in battaglia. Adesso si attivano solo Contro-Trappole, ${now} ed effetti di mostri che annullano un'attivazione.`, 'Damage Step');
     }
     if (st2NegatesInDS && /annull|negat/i.test(c?.text_it + ' ' + c?.text_en)) {
       add(`In Edison le Magie e Trappole a velocità 2 che annullano un'attivazione (es. ${N('My Body as a Shield')}) non si possono usare in nessun momento del Damage Step.`, 'Damage Step');
