@@ -99,8 +99,25 @@ export function explain(duel, db, ref, info, makeDuel = null) {
     if (!myTurn) add(`${name} è una ${kindName(type)}: si attiva solo nel tuo turno.`, 'Velocità degli effetti');
     else if (!(st.phase === 0x04 || st.phase === 0x100)) add(`${name} è una ${kindName(type)}: si attiva solo nella tua Main Phase, a catena vuota.`, 'Velocità degli effetti');
   }
-  if (st.phase === 0x20 || st.phase === 0x40) {
-    add('Durante il Damage Step si possono attivare solo Contro-Trappole e carte che modificano direttamente ATK o DEF, o che dicono espressamente di poterlo fare.', 'Damage Step');
+  const step = st.step || '';
+  const N = (en) => { const r = db.search(en, 1)[0]; return r ? db.name(r.code) : en; };
+  const st2NegatesInDS = (type & (T.SPELL | T.TRAP)) && !(type & T.COUNTER) && speed === 2;
+  if (step.startsWith('ds')) {
+    if (step === 'ds_start' || step === 'ds_before') {
+      add(`Siete nel Damage Step, ${step === 'ds_start' ? 'all\'inizio' : 'prima del calcolo dei danni'}. In Edison qui si possono attivare solo: Contro-Trappole, Magie e Trappole a velocità 2 che modificano direttamente ATK o DEF (es. ${N('Shrink')}, ${N('Forbidden Chalice')}), effetti che si attivano proprio in questo momento ed effetti di mostri che annullano un'attivazione (es. ${N('Herald of Orange Light')}).`, 'Damage Step');
+    } else if (step === 'ds_calc') {
+      add(`Siete al calcolo dei danni: si forma una sola catena. In Edison qui si possono attivare solo effetti di mostri che modificano ATK o DEF (es. ${N('Injection Fairy Lily')}, ${N('Honest')}, ${N('Blackwing - Kalut the Moon Shadow')}), Contro-Trappole, carte che dicono di attivarsi durante il calcolo dei danni (es. ${N('Kuriboh')}) ed effetti di mostri che annullano un'attivazione. Le Magie e Trappole che modificano ATK o DEF, come ${N('Shrink')}, qui non si possono più attivare.`, 'Damage Step');
+    } else {
+      const now = step === 'ds_after' ? `effetti che si innescano per il danno da combattimento (es. ${N('Gorz the Emissary of Darkness')}, ${N('Don Zaloog')})`
+        : step === 'ds_effects' ? `effetti Scoperta (es. ${N('Ryko, Lightsworn Hunter')}), effetti che si innescano dopo aver combattuto (es. ${N('D.D. Warrior Lady')})`
+          : `effetti che si innescano per i mostri distrutti in battaglia (es. ${N('Mystic Tomato')}) o alla fine del Damage Step`;
+      add(`Il calcolo dei danni è già avvenuto. In Edison gli effetti si attivano in tre momenti separati, ognuno con la sua catena: prima quelli da danno da combattimento, poi gli effetti Scoperta, infine quelli dei mostri distrutti in battaglia. Adesso si attivano solo Contro-Trappole, ${now} ed effetti di mostri che annullano un'attivazione.`, 'Damage Step');
+    }
+    if (st2NegatesInDS && /annull|negat/i.test(c?.text_it + ' ' + c?.text_en)) {
+      add(`In Edison le Magie e Trappole a velocità 2 che annullano un'attivazione (es. ${N('My Body as a Shield')}) non si possono usare in nessun momento del Damage Step.`, 'Damage Step');
+    }
+  } else if (step === 'before_ds' && type & T.TRAP) {
+    add(`L'attacco è già stato dichiarato e ci sono state risposte: le carte che si attivano "quando un mostro dichiara un attacco" (es. ${N('Mirror Force')}) potevano essere usate solo in risposta alla dichiarazione.`, 'Battle Step');
   }
   if (!onField && ref.loc !== L.HAND && !(type & T.MONSTER)) {
     add('Da questa zona la carta non si può attivare, a meno che il suo testo non lo dica.', 'Regolamento base');

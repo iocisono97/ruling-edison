@@ -18,7 +18,7 @@
 <noscript>Serve JavaScript per usare il simulatore.</noscript>
 <script type="module" src="src/app.js"></script>
 <script>
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
 </script>
 </body>
 </html>

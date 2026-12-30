@@ -146,9 +146,15 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--mu
 .pl.on{background:var(--s2);border-color:var(--acc)}
 .pl b{font:700 40px/1 "Space Grotesk",sans-serif}
 .key{height:52px;border:0;border-radius:12px;background:var(--s1);color:var(--tx);font:600 20px "Space Grotesk",sans-serif}
+.ver{font-size:11.5px;color:var(--mut)}
+.update{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--s2);border:1px solid var(--acc);padding:8px 8px 8px 14px;margin:calc(8px + env(safe-area-inset-top)) 16px 4px;border-radius:12px;font-size:13.5px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#3A1A1A;color:#FFD0C7;border:1px solid #6B2E2E;padding:10px 14px;border-radius:12px;font-size:13.5px;z-index:40;max-width:440px;width:calc(100% - 32px)}
 .toast.ok{background:#183527;color:#C9F2DB;border-color:#2E6B4A}
 .loading{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--mut);padding:40px;text-align:center}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--line2);border-top-color:var(--acc);animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.minibox{position:relative}
+.minibox .rm{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:2px solid var(--s1);background:#5A2626;color:#FFD0C7;font:700 16px/1 Inter,sans-serif;display:flex;align-items:center;justify-content:center;padding:0;z-index:3}
+.battle{display:flex;flex-direction:column;gap:2px;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:13px}

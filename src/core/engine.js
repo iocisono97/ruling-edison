@@ -10,7 +10,8 @@ export const POS = { FACEUP_ATTACK: 1, FACEDOWN_ATTACK: 2, FACEUP_DEFENSE: 4, FA
 // Edison Format: MR1 + TCG rules of the time + our engine rules (see ygo-edison/src/ygo_judge/engine.py),
 // A scene is a moment in the middle of a duel, not its first turn: attacks are allowed (DUEL_ATTACK_FIRST_TURN)
 // and there is no first-turn draw (no DUEL_1ST_TURN_DRAW).
-export const DUEL_MODE_EDISON = (0xe7d00d0720n | 0x2n) & ~0x200n;
+// 0x10000000000 (our DUEL_BATTLE_DAMAGE_SUBSTEP): battle damage triggers chain before Flip Effects, not with them.
+export const DUEL_MODE_EDISON = (0x10000000000n | 0xe7d00d0720n | 0x2n) & ~0x200n;
 
 const MASK = (1n << 64n) - 1n;
 function seedWords(seed) {

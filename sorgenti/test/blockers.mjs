@@ -1,7 +1,7 @@
 import { load } from './node_env.mjs';
-import { Duel } from '../src/core/duel.js';
-import { emptyScene } from '../src/core/scenario.js';
-import { explain } from '../src/core/explain.js';
+import { Duel } from '../../src/core/duel.js';
+import { emptyScene } from '../../src/core/scenario.js';
+import { explain } from '../../src/core/explain.js';
 const { host, db } = await load();
 const code = (n) => { const r = db.search(n, 1)[0]; if (!r) throw new Error(n); return r.code; };
 const make = (alt) => new Duel(host, db, alt, []);

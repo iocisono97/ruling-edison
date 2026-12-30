@@ -15,7 +15,14 @@ const BOARD_QUERY = Q.CODE | Q.POSITION | Q.TYPE | Q.LEVEL | Q.ATTACK | Q.DEFENS
   Q.OVERLAY_CARD | Q.COUNTERS | Q.OWNER | Q.STATUS | Q.EQUIP_CARD;
 const MAX_AUTO = 500;
 // Where a scene starts: Draw Phase, Standby Phase, Main Phase 1, Battle Phase or End Phase of the turn player.
-export const START_PHASES = { dp: 0x01, sp: 0x02, m1: 0x04, bp: 0x08, ep: 0x200 };
+export const START_PHASES = { dp: 0x01, sp: 0x02, m1: 0x04, bp: 0x08, ds: 0x20, ep: 0x200 };
+// Battle Phase moments, named as in the Edison (2010) Battle Phase and 7-timing Damage Step.
+export const STEPS = {
+  start: ['Battle Phase', 'Start Step'], declare: ['Battle Step', 'dichiarazione d\'attacco'], before_ds: ['Battle Step', 'prima del Damage Step'],
+  ds_start: ['Damage Step', 'inizio'], ds_before: ['Damage Step', 'prima del calcolo dei danni'], ds_calc: ['Damage Step', 'calcolo dei danni'],
+  ds_after: ['Damage Step', 'dopo il calcolo dei danni'], ds_effects: ['Damage Step', 'risoluzione degli effetti'], ds_end: ['Damage Step', 'fine'], battle_step: ['Battle Step', ''],
+};
+const TIMING = { ATTACK: 0x1000, DAMAGE_STEP: 0x2000, DAMAGE_CAL: 0x4000, BATTLE_PHASE: 0x1000000 };
 
 const i32 = (v) => { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, v, true); return b; };
 const idle = (kind, index = 0) => i32((index << 16) | kind);
@@ -34,7 +41,7 @@ export class Duel {
     this.turn = 0; this.turnPlayer = 0; this.phase = 0;
     this.lp = [0, 1].map((e) => scene.players[this.ui(e)].lp);
     this.chain = []; this.lastChain = []; this.selectHint = {}; this.eventHint = '';
-    this.decision = null; this.result = ''; this.retry = false; this.tributed = false; this.started = false; this.answers = [];
+    this.decision = null; this.result = ''; this.retry = false; this.tributed = false; this.started = false; this.answers = []; this.step = ''; this.battle = null;
     this.puzzle = buildPuzzle(scene, db);
     this.engine = host.create(scene.seed || 1, 0, (text, type) => { if (type === 0) this.errors.push(text.trim()); });
     try {
@@ -96,9 +103,19 @@ export class Duel {
     const target = START_PHASES[this.scene.phase || 'm1'] || 0x04;
     for (let i = 0; i < MAX_AUTO && this.decision; i++) {
       const d = this.decision;
-      if (!this.started && (this.turn > 1 || this.phase >= target)) this.started = true;
+      const atk = this.scene.attack || {};
+      const reached = target === 0x20 ? this.step.startsWith('ds') : this.phase >= target;
+      if (!this.started && (this.turn > 1 || reached)) this.started = true;
       if (!this.started) {
         if (d.kind === 'chain' && !d.forced) { this.send(d.options[d.options.length - 1].response, false); continue; }
+        if (target === 0x20 && d.kind === 'battle') { // the scene's attack: attacker zone, then target zone
+          const o = d.options.find((x) => x.action === 'attack' && x.loc?.seq === atk.zone);
+          if (o) { this.send(o.response, false); continue; }
+        }
+        if (target === 0x20 && d.kind === 'cards' && this.step === 'select_target') {
+          const i = d.options.findIndex((x) => x.loc?.seq === atk.target);
+          if (i >= 0) { this.send(this.multi(d, [i]), false); continue; }
+        }
         if (d.kind === 'idle' || d.kind === 'battle') {
           const want = target === 0x200 ? 'Termina il turno' : 'Vai alla Battle Phase';
           const o = d.options.find((x) => x.label === want);
@@ -204,6 +221,7 @@ export class Duel {
   // ---- decisions
   ask(m) {
     const d = m.data, p = d.player;
+    this.decisionHint = this.selectHint[p] || 0;
     const hint = this.effectText(this.selectHint[p] || 0); delete this.selectHint[p];
     const who = this.who(p);
     const opt = (label, response, extra = {}) => ({ label, response, ...extra });
@@ -227,6 +245,11 @@ export class Duel {
         return D('battle', `${who}, Battle Phase: cosa fai?`, o);
       }
       case 'SELECT_CHAIN': {
+        const timing = d.hint | d.hint_opponent;
+        if (timing & TIMING.DAMAGE_CAL && !['ds_after', 'ds_effects', 'ds_end'].includes(this.step)) this.step = 'ds_calc';
+        else if (timing & TIMING.DAMAGE_STEP && this.step === 'ds_start') this.step = 'ds_before';
+        else if (timing & TIMING.ATTACK) this.step = 'declare';
+        else if (timing & TIMING.BATTLE_PHASE && this.step === 'declare') this.step = 'before_ds';
         const o = d.chains.map((c, i) => cardOpt(`Attiva ${this.name(c.code)}`, i32(i), c.code, c.loc, { action: 'activate', sub: this.effect(c.desc, c.code) }));
         let title, auto = null;
         if (d.forced) {
@@ -254,6 +277,7 @@ export class Duel {
         return D('option', `${who}: ${hint || 'scegli un\'opzione'}`, o, { auto: o.length === 1 ? i32(0) : null });
       }
       case 'SELECT_CARD': {
+        if (this.decisionHint === 549) this.step = 'select_target';
         const o = d.cards.map((c, i) => cardOpt(this.name(c.code), null, c.code, c.loc, { value: i, sub: this.where(c.loc) }));
         const dec = D('cards', `${who}: ${hint || 'scegli le carte'}`, o, { pick: [d.min, d.max], cancel: d.cancelable ? i32(-1) : null });
         if (!d.cancelable && d.min === d.max && d.max === o.length) dec.auto = this.multi(dec, o.map((_, i) => i));
@@ -331,7 +355,7 @@ export class Duel {
     if (m.name === 'MOVE' && d.reason & R.RELEASE && d.reason & R.SUMMON) this.tributed = true;
     switch (m.name) {
       case 'NEW_TURN': this.turn++; this.turnPlayer = d.player; this.say(`Turno di ${this.who(d.player)}`, { kind: 'turn' }); break;
-      case 'NEW_PHASE': this.phase = d.phase; this.say(`${this.who(this.turnPlayer)} entra in ${PHASES[d.phase] || 'una nuova fase'}`, { kind: 'phase' }); break;
+      case 'NEW_PHASE': this.phase = d.phase; this.step = d.phase === 0x08 ? 'start' : ''; if (d.phase !== 0x08) this.battle = null; this.say(`${this.who(this.turnPlayer)} entra in ${PHASES[d.phase] || 'una nuova fase'}`, { kind: 'phase' }); break;
       case 'HINT': this.hint(d); break;
       case 'MOVE': this.move(d); break;
       case 'SUMMONING': {
@@ -378,9 +402,15 @@ export class Duel {
         this.say(`${d.count} ${c} ${m.name === 'ADD_COUNTER' ? 'messi su' : 'tolti da'} ${this.at(d.loc)}`, { kind: 'counter' });
         break;
       }
-      case 'ATTACK': this.say(`${this.at(d.attacker)} attacca ${d.target.loc ? this.at(d.target) : 'direttamente'}`, { kind: 'attack' }); break;
-      case 'BATTLE': this.say(`Calcolo dei danni: ${this.at(d.attacker)} ATK ${d.atk}${d.target.loc ? ` contro ${this.at(d.target)} ATK ${d.target_atk} / DEF ${d.target_def}` : ''}`, { kind: 'battle' }); break;
-      case 'ATTACK_DISABLED': this.say('L\'attacco è annullato', { kind: 'attack' }); break;
+      case 'DAMAGE_STEP_START': this.step = 'ds_start'; this.say('Inizia il Damage Step', { kind: 'phase' }); break;
+      case 'DAMAGE_STEP_END': this.step = 'battle_step'; this.say('Finisce il Damage Step', { kind: 'phase' }); break;
+      case 'ATTACK': this.step = 'declare';
+        this.battle = { a: { code: this.codeAt(d.attacker), loc: this.uiLoc(d.attacker) }, t: d.target.loc ? { code: this.codeAt(d.target), loc: this.uiLoc(d.target) } : null, calc: null };
+        this.say(`${this.at(d.attacker)} attacca ${d.target.loc ? this.at(d.target) : 'direttamente'}`, { kind: 'attack' }); break;
+      case 'BATTLE': this.step = 'ds_after';
+        if (this.battle) this.battle.calc = { a: d.atk, t: d.target.loc ? d.target_atk : null, td: d.target.loc ? d.target_def : null, tpos: d.target.pos };
+        this.say(`Calcolo dei danni: ${this.at(d.attacker)} ATK ${d.atk}${d.target.loc ? ` contro ${this.at(d.target)} ATK ${d.target_atk} / DEF ${d.target_def}` : ''}`, { kind: 'battle' }); break;
+      case 'ATTACK_DISABLED': this.battle = null; this.say('L\'attacco è annullato', { kind: 'attack' }); break;
       case 'MISSED_EFFECT': this.say(`${this.label(d.code, d.loc)}: il suo effetto perde il tempismo`, { kind: 'miss', code: d.code }); break;
       case 'TOSS_COIN': this.say(`Lancio di moneta per ${this.who(d.player)}: ${d.results.map((r) => (r ? 'Testa' : 'Croce')).join(', ')}`, { kind: 'random' }); break;
       case 'TOSS_DICE': this.say(`Lancio di dado per ${this.who(d.player)}: ${d.results.join(', ')}`, { kind: 'random' }); break;
@@ -394,7 +424,7 @@ export class Duel {
   hint(d) {
     const { type, player, value } = d;
     if (type === HINT.SELECTMSG) this.selectHint[player] = value;
-    else if (type === HINT.EVENT) this.eventHint = this.effectText(value);
+    else if (type === HINT.EVENT) { this.eventHint = this.effectText(value); if (value === 43 && this.step === 'ds_after') this.step = 'ds_effects'; }
     else if (type === HINT.OPSELECTED && value) this.say(`Scelto: ${this.effectText(value) || value}`, { kind: 'info' });
     else if (type === HINT.MESSAGE) { const t = this.effectText(value); if (t) this.say(t, { kind: 'info' }); }
     else if (type === HINT.CODE) this.say(`${this.who(player)} dichiara ${this.name(value)}`, { kind: 'info' });
@@ -402,6 +432,7 @@ export class Duel {
   }
   move(d) {
     const { from: src, to: dst, reason } = d, name = this.name(d.code);
+    if ((this.step === 'ds_after' || this.step === 'ds_effects') && reason & R.BATTLE) this.step = 'ds_end';
     if ((dst.loc === L.MZONE || dst.loc === L.SZONE) && (reason & (R.SUMMON | R.SPSUMMON) || !reason)) return;
     if (!dst.loc) { this.say(`${name} (${this.where(src)}) esce dal duello`, { kind: 'move' }); return; }
     if (dst.loc & L.OVERLAY) { this.say(`${name} diventa materiale Xyz`, { kind: 'move' }); return; }
@@ -441,6 +472,8 @@ export class Duel {
     const d = this.decision;
     return {
       turn: this.turn, turnPlayer: this.ui(this.turnPlayer), phase: this.phase, phaseName: PHASES[this.phase] || '',
+      step: this.phase === 0x08 ? this.step : '', stepName: this.phase === 0x08 && STEPS[this.step] ? STEPS[this.step].filter(Boolean).join(': ') : '',
+      stepMain: this.phase === 0x08 ? STEPS[this.step]?.[0] || '' : '', stepSub: this.phase === 0x08 ? STEPS[this.step]?.[1] || '' : '', battle: this.phase === 0x08 ? this.battle : null,
       board: this.board(), chain: this.chain.map(({ code, player, chain, status, from, loc, type }) => ({ code, player, chain, status, from, loc, type })),
       lastChain: this.lastChain.map(({ code, player, chain, status, type }) => ({ code, player, chain, status, type })),
       log: this.log, result: this.result, choices: this.responses.filter(([, c]) => c).length,

@@ -1,12 +1,49 @@
+import './version.js';
 import { html, render, useState, useEffect, useMemo, useRef } from './vendor/preact-htm.js';
 import { CardDB } from './core/db.js';
 import { emptyScene, emptyPlayer } from './core/scenario.js';
 import { engine, store, encodeScene, decodeScene, Card, TY, isExtraType, typeLine, stats, edisonTags, I } from './ui.js';
 
 const L = { DECK: 0x01, HAND: 0x02, MZONE: 0x04, SZONE: 0x08, GRAVE: 0x10, REMOVED: 0x20, EXTRA: 0x40 };
-const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08 | 0x10 | 0x20 | 0x40 | 0x80, 'BP'], [0x100, 'M2'], [0x200, 'EP']];
+const PH = [[0x01, 'DP'], [0x02, 'SP'], [0x04, 'M1'], [0x08, 'BP'], ['ds', 'DS'], [0x100, 'M2'], [0x200, 'EP']];
 const MULTI = new Set(['cards', 'tribute', 'sum', 'place', 'disfield', 'counter', 'sort', 'race', 'attribute']);
 const key = (l) => l && `${l.con}:${l.loc}:${l.seq}`;
+const codeOf = (x) => (typeof x === 'object' ? x.code : x);
+// Where a card on the board comes from in the starting scene, as [list, index], or null.
+function findInScene(scene, r) {
+  if (!scene || !r || r.player === undefined) return null;
+  const P = scene.players[r.player];
+  if (r.loc === L.MZONE) { const i = P.monsters.findIndex((m) => m.zone === r.seq && m.code === r.code); return i >= 0 ? ['monsters', i] : null; }
+  if (r.loc === L.SZONE && r.seq === 5) return P.field && P.field.code === r.code ? ['field', 0] : null;
+  if (r.loc === L.SZONE) { const i = P.st.findIndex((x) => x.zone === r.seq && x.code === r.code); return i >= 0 ? ['st', i] : null; }
+  const list = { [L.HAND]: 'hand', [L.GRAVE]: 'grave', [L.REMOVED]: 'banished', [L.EXTRA]: 'extra' }[r.loc];
+  if (!list) return null;
+  const i = P[list].findIndex((x) => codeOf(x) === r.code);
+  return i >= 0 ? [list, i] : null;
+}
+
+// The installed app is often resumed, not reopened, and then it keeps running the old code.
+// So at every return to the app we read the version on the site and offer to reload if it is newer.
+const VERSION = self.EDISON_VERSION;
+const verNum = (v) => +v.replace(/\D/g, '');
+async function siteVersion() {
+  const res = await fetch(new URL('version.js', import.meta.url), { cache: 'no-cache' });
+  const m = res.ok && (await res.text()).match(/EDISON_VERSION = '(v\.\d+)'/);
+  return m ? m[1] : null;
+}
+function useUpdate() {
+  const [newer, setNewer] = useState(null);
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      siteVersion().then((v) => { if (v && verNum(v) > verNum(VERSION)) setNewer(v); }).catch(() => { /* offline */ });
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
+  return newer;
+}
 
 function useWide() {
   const q = useMemo(() => window.matchMedia('(min-width: 900px)'), []);
@@ -30,6 +67,7 @@ function App() {
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
   const wide = useWide();
+  const newer = useUpdate();
 
   const setScene = (s) => { setScene0(s); store.set('scene', s); };
   const say = (text, ok = false) => { setToast({ text, ok }); clearTimeout(say.t); say.t = setTimeout(() => setToast(null), 4200); };
@@ -59,6 +97,15 @@ function App() {
   });
   const choose = (answer) => run(async () => { const st = await engine('choose', { answer }); keep(st, session.scene); setSheet(null); });
   const undo = () => run(async () => { const st = await engine('undo', { count: 1 }); keep(st, session.scene); });
+  const removeFromScene = (r) => run(async () => {
+    const path = findInScene(session?.scene, r);
+    if (!path) { say('Questa carta non era nella scena di partenza, quindi non posso toglierla.'); return; }
+    const s2 = structuredClone(session.scene), P = s2.players[r.player];
+    if (path[0] === 'field') P.field = null; else P[path[0]].splice(path[1], 1);
+    const res = await engine('restage', { scene: s2 });
+    setScene(s2); keep(res.state, s2); setSheet(null); setSide(null);
+    say(res.kept ? `Ho tolto ${db.name(r.code)} e rigiocato le stesse scelte.` : `Ho tolto ${db.name(r.code)}. Le scelte fatte non erano più possibili: la simulazione riparte dall'inizio.`, true);
+  });
   const openCard = (ref) => { if (wide) setSide(ref); else setSheet({ type: 'card', ref }); };
   const openWhy = (ref) => run(async () => { const data = await engine('explain', { ref, info: ref.info || null }); setSheet({ type: 'why', data, ref }); });
   const share = (sc = scene) => run(async () => {
@@ -80,17 +127,18 @@ function App() {
   else body = html`<${SceneScreen} ...${common} scene=${scene} setScene=${setScene} start=${startSim} resume=${session ? resume : null} ready=${engineReady} share=${share} />`;
 
   const inSim = screen === 'campo' || screen === 'log';
-  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} />`;
+  const remover = (r) => (inSim && findInScene(session?.scene, r) ? () => removeFromScene(r) : null);
+  const panel = html`<${CardInfo} db=${db} r=${side} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(side)} />`;
   return html`
     <div class=${wide ? 'wide' : ''}>
       <div class="shell">
         ${wide && html`<aside class="side" aria-label="Carta selezionata">${side ? panel : html`<p class="empty">Tocca una carta per vederla qui in grande, con il testo e quello che puoi farci.</p>`}</aside>`}
-        <div class="app">${body}</div>
+        <div class="app">${newer && html`<div class="update" role="status"><span>C'è la versione ${newer}</span><button class="btn small" onClick=${() => location.reload()}>Aggiorna</button></div>`}${body}</div>
       </div>
       ${sheet && html`<div class="veil" onClick=${(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
         <section class="sheet" role="dialog" aria-modal="true">
           <div class="grab" aria-hidden="true"></div>
-          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} close=${() => setSheet(null)} />`}
+          ${sheet.type === 'card' && html`<${CardInfo} db=${db} r=${sheet.ref} sim=${inSim ? sim : null} choose=${choose} openWhy=${openWhy} onRemove=${remover(sheet.ref)} close=${() => setSheet(null)} />`}
           ${sheet.type === 'why' && html`<${WhyInfo} db=${db} data=${sheet.data} close=${() => setSheet(null)} />`}
           ${sheet.type === 'custom' && sheet.render(() => setSheet(null))}
         </section>
@@ -156,7 +204,7 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
   return html`
     <header class="pad stack" style="padding-top:18px">
       <div class="row" style="justify-content:space-between">
-        <h1 style="font-size:22px;white-space:nowrap">Prepara la scena</h1>
+        <div><h1 style="font-size:22px;white-space:nowrap">Prepara la scena</h1><span class="ver">${VERSION}</span></div>
         <div class="row">
           <span class="chip">Edison</span>
           <button class="icon box" aria-label="Scene salvate" onClick=${() => go('salvate')}>${I.folder()}</button>
@@ -169,19 +217,20 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
       <div class="grid3">
         <label class="f">Turno di
           <select class="inp" value=${scene.turn} onChange=${(e) => upd((_, s) => { s.turn = +e.target.value; })}>
-            <option value="0">Giocatore 1</option><option value="1">Giocatore 2</option>
+            <option value="0">G1 (tu)</option><option value="1">G2</option>
           </select>
         </label>
         <label class="f">Fase
           <select class="inp" value=${scene.phase || 'm1'} onChange=${(e) => upd((_, s) => { s.phase = e.target.value; })}>
-            <option value="dp">Draw Phase</option><option value="sp">Standby Phase</option><option value="m1">Main Phase 1</option>
-            <option value="bp">Battle Phase</option><option value="ep">End Phase</option>
+            <option value="dp">Draw</option><option value="sp">Standby</option><option value="m1">Main 1</option>
+            <option value="bp">Battle</option><option value="ds">Damage Step</option><option value="ep">End</option>
           </select>
         </label>
         <label class="f">LP di G${tab + 1}
           <input class="inp" inputmode="numeric" value=${P.lp} onInput=${(e) => upd((p) => { p.lp = Math.max(1, parseInt(e.target.value.replace(/\D/g, '') || '0', 10)); })} />
         </label>
       </div>
+      ${scene.phase === 'ds' && html`<${AttackPicker} db=${db} scene=${scene} upd=${upd} />`}
       <p class="small muted" style="margin:0">La simulazione parte dalla fase scelta. Se lì non c'è niente da decidere, va avanti fino alla prima scelta.</p>
     </header>
 
@@ -206,10 +255,13 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
           return html`<div class="zl">
             <span class="k">${label}</span>
             <span class="v">
-              ${list.map((it) => html`<button class="mini" onClick=${() => setEdit(it.path)}>
-                <${Card} db=${db} code=${it.code} w=${48} h=${70} down=${it.down} fs=${7} />
-                <span>${it.z !== undefined ? `${it.z + 1} · ` : ''}${db.name(it.code)}</span>
-              </button>`)}
+              ${list.map((it) => html`<div class="minibox">
+                <button class="mini" onClick=${() => setEdit(it.path)}>
+                  <${Card} db=${db} code=${it.code} w=${48} h=${70} down=${it.down} fs=${7} />
+                  <span>${it.z !== undefined ? `${it.z + 1} · ` : ''}${db.name(it.code)}</span>
+                </button>
+                <button class="rm" aria-label=${`Togli ${db.name(it.code)}`} onClick=${() => { upd((p) => { if (it.path[0] === 'field') p.field = null; else p[it.path[0]].splice(it.path[1], 1); }); say(`Tolta ${db.name(it.code)}.`, true); }}>−</button>
+              </div>`)}
               ${k === 'deck' && html`<span class="stepper small muted">
                 <button aria-label="Meno carte generiche" onClick=${() => upd((p) => { p.filler = Math.max(0, (p.filler || 0) - 5); })}>−</button>
                 ${P.filler || 0} carte generiche
@@ -279,6 +331,22 @@ function EditSheet({ db, P, path, upd, close, openCard }) {
   </${Sheet}>`;
 }
 
+function AttackPicker({ db, scene, upd }) {
+  const me = scene.players[scene.turn], opp = scene.players[1 - scene.turn], a = scene.attack || {};
+  const label = (m) => `${m.zone + 1} · ${db.name(m.code)}`;
+  return html`<div class="grid2">
+    <label class="f">Attacca (G${scene.turn + 1})
+      <select class="inp" value=${a.zone ?? ''} onChange=${(e) => upd((_, s) => { s.attack = { ...(s.attack || {}), zone: e.target.value === '' ? undefined : +e.target.value }; })}>
+        <option value="">Scegli…</option>${[...me.monsters].sort((x, y) => x.zone - y.zone).map((m) => html`<option value=${m.zone}>${label(m)}</option>`)}
+      </select></label>
+    <label class="f">Attaccato (G${2 - scene.turn})
+      <select class="inp" value=${opp.monsters.length ? a.target ?? '' : 'direct'} onChange=${(e) => upd((_, s) => { s.attack = { ...(s.attack || {}), target: e.target.value === '' ? undefined : +e.target.value }; })}>
+        ${opp.monsters.length ? html`<option value="">Scegli…</option>` : html`<option value="direct">Attacco diretto</option>`}
+        ${[...opp.monsters].sort((x, y) => x.zone - y.zone).map((m) => html`<option value=${m.zone}>${label(m)}</option>`)}
+      </select></label>
+  </div>`;
+}
+
 function EquipPicker({ db, entry, set }) {
   // equips only to the same player's monsters here; enough for most rulings
   return html`<p class="small muted" style="margin:0">Equipaggiamento: per ora si collega a un tuo mostro, zona:
@@ -310,7 +378,8 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
   }, [sim]);
   const multi = d && MULTI.has(d.kind);
   const B = sim.board;
-  const phaseOn = (bits) => (sim.phase & bits) !== 0;
+  const inDS = (sim.step || '').startsWith('ds');
+  const phaseOn = (bits) => (bits === 'ds' ? inDS : bits === 0x08 ? sim.phase === 0x08 && !inDS : (sim.phase & bits) !== 0);
 
   const tapZone = (player, loc, seq, info) => {
     const k = key({ con: player, loc, seq });
@@ -362,7 +431,7 @@ function FieldScreen({ db, sim, choose, undo, go, openCard, openWhy, busy }) {
   return html`
     <header class="top">
       <button class="icon" aria-label="Torna alla scena" onClick=${() => go('scena')}>${I.back()}</button>
-      <div class="grow"><span class="t1">G${sim.turnPlayer + 1} · ${sim.phaseName}</span><span class="t2">Turno ${sim.turn} · regole Edison</span></div>
+      <div class="grow"><span class="t1">${sim.stepMain || sim.phaseName}${sim.stepSub ? html`<span style="font-weight:500;color:var(--acc)">: ${sim.stepSub}</span>` : ''}</span><span class="t2">Turno di G${sim.turnPlayer + 1} · Edison · ${VERSION}</span></div>
       <button class="icon box" aria-label="Calcolatore Life Point" onClick=${() => go('calc')}>${I.calc()}</button>
       <button class="icon box" aria-label="Cosa è successo" onClick=${() => go('log')}>${I.history()}</button>
       <button class="icon box" aria-label="Annulla l'ultima scelta" disabled=${!sim.choices || busy} onClick=${undo}>${I.undo()}</button>
@@ -397,7 +466,12 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
     <button class="btn primary" onClick=${() => go('scena')}>Torna alla scena</button></section>`;
   const who = html`<span class=${`who ava g${d.player + 1}`} style="width:26px;height:26px;line-height:26px">G${d.player + 1}</span>`;
   const chain = sim.chain.length > 0 && html`<div class="chainlist">${sim.chain.map((c) => html`<span><b>C${c.chain}</b> ${db.name(c.code)} · G${c.player + 1}${c.status ? ` · ${c.status}` : ''}</span>`)}</div>`;
-  const head = html`${chain}<div class="dtitle">${who}<div class="stack" style="gap:2px"><h2>${d.title}</h2>
+  const B = sim.board, bt = sim.battle;
+  const cur = (x) => x && (x.loc.loc === 0x04 ? B[x.loc.con].monsters[x.loc.seq] : null);
+  const fighter = (x, calcAtk) => { const c = cur(x); const atk = c && c.code === x.code ? c.atk : calcAtk; return html`<b>${db.name(x.code)}</b>${atk !== undefined && atk !== null ? html` <span class="muted">ATK ${atk}</span>` : ''}`; };
+  const battle = bt && html`<div class="battle" aria-label="Battaglia in corso"><span class="small muted">${bt.calc ? 'Calcolo dei danni fatto' : 'Battaglia'}</span>
+    <span>${fighter(bt.a, bt.calc?.a)} → ${bt.t ? fighter(bt.t, bt.calc?.t) : html`<b>attacco diretto</b>`}</span></div>`;
+  const head = html`${battle}${chain}<div class="dtitle">${who}<div class="stack" style="gap:2px"><h2>${d.title}</h2>
     ${d.kind === 'chain' && d.empty && html`<span class="small muted">Nessuna carta attivabile adesso. Tocca il "?" su una carta per sapere perché.</span>`}</div></div>`;
   if (d.kind === 'announce_card') {
     const res = q.trim().length >= 2 ? db.search(q, 8) : [];
@@ -432,7 +506,7 @@ function DecisionPanel({ db, sim, choose, sel, setSel, busy, go }) {
 
 // =====================================================================================
 // Card detail (sheet on phones, side panel on wide screens)
-function CardInfo({ db, r, sim, choose, openWhy, close }) {
+function CardInfo({ db, r, sim, choose, openWhy, close, onRemove }) {
   const [lang, setLang] = useState('it');
   useEffect(() => setLang('it'), [r?.code]);
   if (!r) return null;
@@ -464,6 +538,7 @@ function CardInfo({ db, r, sim, choose, openWhy, close }) {
       ${acts.length > 0 && html`<h3 class="small muted" style="font:600 12px Inter">Adesso puoi</h3>`}
       ${acts.map(([o, i]) => html`<button class="btn opt primary" onClick=${() => choose({ index: i })}><span class="l"><span>${o.label}</span>${o.sub && html`<span class="s">${o.sub}</span>`}</span></button>`)}
       ${!acts.some(([o]) => o.action === 'activate' || o.action === 'spsummon') && d && !(c && (c.type & TY.MONSTER) && (c.type & TY.NORMAL)) && html`<button class="btn opt" onClick=${() => openWhy(r)}><span>${c && (c.type & TY.MONSTER) ? 'Perché non posso usarla?' : 'Perché non posso attivarla?'}</span><span style="color:var(--acc)">›</span></button>`}
+    ${onRemove && html`<button class="btn ghost danger" onClick=${onRemove}>Togli dalla scena</button>`}
     </div>`}
   </div>`;
 }
