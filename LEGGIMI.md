@@ -18,7 +18,7 @@ Per installarla sul telefono, apri quel link:
 
 Per gli aggiornamenti carichi i file nuovi nello stesso posto: apri la cartella `ruling-edison` estratta dallo zip, seleziona **tutto quello che c'è dentro** e trascinalo nella pagina di caricamento. Se trascini la cartella intera, GitHub crea una seconda copia in una sottocartella e l'app vera resta quella vecchia.
 
-Il numero di versione (per esempio `v.0010`) è scritto nella pagina iniziale, sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
+Il numero di versione (per esempio `v.0011`) è scritto nella pagina iniziale, sotto "Prepara la scena" e in alto durante la simulazione. Quando sul sito c'è una versione più nuova, l'app mostra il pulsante **Aggiorna**. Il numero si cambia in un punto solo: `src/version.js`.
 
 ## Cosa fa
 

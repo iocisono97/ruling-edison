@@ -88,6 +88,38 @@ await btn(small, 'Opzioni').click(); await noOverflow(small, 'opzioni 320'); awa
 await btn(small, 'Indietro').click(); await btn(small, 'Inizia simulazione').click(); await noOverflow(small, 'scena 320');
 const pc = await open(URL0, await b.newContext({ viewport: { width: 1280, height: 860 } }));
 await btn(pc, 'Inizia simulazione').waitFor(); await shot(pc, 'home-pc');
+
+// 7. while scrolling, the cards pass under the buttons at the bottom ("Avvia la simulazione") and under the top bar
+const covered = async (view, name) => {
+  const c = await b.newContext(view), p = await open(URL0, c);
+  await c.route('https://images.ygoprodeck.com/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="59" height="86"><rect width="59" height="86" fill="#c63"/></svg>' }));
+  await btn(p, 'Inizia simulazione').click();
+  for (const d of ['Mano', 'Cimitero', 'Banditi']) await add(p, 'Vorse Raider', d);
+  await p.getByLabel('Cancella').click({ timeout: 1000 }).catch(() => {});
+  await p.waitForFunction(() => [...document.querySelectorAll('.minibox img')].filter((i) => i.naturalWidth).length === 3);
+  const found = await p.evaluate(async () => {
+    const out = new Set(), max = document.documentElement.scrollHeight - innerHeight;
+    let met = 0;
+    for (let y = 0; y <= max; y += 8) {
+      scrollTo(0, y); await new Promise(requestAnimationFrame);
+      for (const bar of document.querySelectorAll('footer, .top')) {
+        const r = bar.getBoundingClientRect();
+        for (const el of document.querySelectorAll('.minibox .card, .minibox .rm')) {
+          const k = el.getBoundingClientRect(), x = k.left + k.width / 2, t = Math.max(k.top, r.top), e = Math.min(k.bottom, r.bottom, innerHeight);
+          if (e - t < 2) continue;
+          met++;
+          if (!bar.contains(document.elementFromPoint(x, (t + e) / 2))) out.add(`${el.className} / ${bar.className}`);
+        }
+      }
+    }
+    return { met, out: [...out] };
+  });
+  await p.evaluate(() => { scrollTo(0, 0); const r = [...document.querySelectorAll('.minibox')][1].getBoundingClientRect(), f = document.querySelector('footer .btn').getBoundingClientRect(); scrollTo(0, r.top - f.top + 10); });
+  await shot(p, `scorrimento-${name}`);
+  assert.ok(found.met > 0, `${name}: no card ever reached the bars`);
+  assert.deepEqual(found.out, [], `${name}: cards over the bars`);
+};
+await covered(phone, 'telefono'); await covered({ ...phone, viewport: { width: 320, height: 568 } }, '320'); await covered({ viewport: { width: 1280, height: 600 } }, 'pc');
 assert.deepEqual(errors, []);
 console.log('Pagina iniziale e opzioni: tutto a posto');
 await b.close();
