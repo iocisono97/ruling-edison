@@ -4,6 +4,7 @@ import { T } from './scenario.js';
 import { LOCATION as L } from './engine.js';
 import { STATUS_SET_TURN } from './duel.js';
 import { RULINGS } from './rulings.js';
+import { diagnose } from './diagnose.js';
 
 const SPELL_SPEED_1 = T.SPELL; // Normal/Continuous/Equip/Field/Ritual Spells (not Quick-Play)
 export function speedOf(type) {
@@ -32,7 +33,7 @@ const activates = (d, code, ref) => !!d && d.options.some((o) => o.loc && (o.act
 // choices, and the engine is asked again. Only cards that make a difference are returned.
 export function blockers(duel, db, ref, code, makeDuel) {
   const out = [];
-  const scene = duel.scene;
+  const scene = duel.scene, already = usable(duel.decision, code, ref); // e.g. a Gemini monster that can be Normal Summoned again
   for (let p = 0; p < 2; p++) {
     const ps = scene.players[p];
     const cands = [
@@ -50,7 +51,7 @@ export function blockers(duel, db, ref, code, makeDuel) {
         d2.replayMeaning(duel.answers);
         const st = d2.decision;
         const opts = st ? d2.state().decision : null;
-        if (opts && (activates(opts, code, ref) || (ref.loc !== 0x02 && usable(opts, code, ref)))) out.push({ code: c, player: p });
+        if (opts && (activates(opts, code, ref) || (ref.loc !== 0x02 && !already && usable(opts, code, ref)))) out.push({ code: c, player: p });
       } catch { /* this "what if" can't be played the same way: no conclusion */ }
       finally { if (d2) d2.close(); }
     }
@@ -126,14 +127,18 @@ export function explain(duel, db, ref, info, makeDuel = null) {
     add('Da questa zona la carta non si può attivare, a meno che il suo testo non lo dica.', 'Regolamento base');
   }
   // The card's own ruling, when it has one, says it all: without it, look for a card that stops this one.
-  const own = ref.loc === L.MZONE && myTurn && (st.phase === 0x04 || st.phase === 0x100) && !(info?.pos & 0xa) ? RULINGS[code]?.why(db, duel.board()[ref.player]) || [] : [];
+  const own = ref.loc === (RULINGS[code]?.loc === 'hand' ? L.HAND : L.MZONE) && myTurn && (st.phase === 0x04 || st.phase === 0x100) && !(info?.pos & 0xa) ? RULINGS[code]?.why(db, duel.board()[ref.player]) || [] : [];
   own.forEach((r) => add(r.text, r.rule));
-  if (makeDuel && d.player === ref.player && !own.length) {
+  // Nothing said yet: ask the engine which requirement of the card is missing. When another card may be behind it, look for that card first.
+  const missing = makeDuel && d.player === ref.player && !out.reasons.length ? diagnose(duel, db, ref, code) : [];
+  const sure = missing.length > 0 && !missing.some((r) => r.soft);
+  if (makeDuel && d.player === ref.player && !own.length && !sure) {
     for (const b of blockers(duel, db, ref, code, makeDuel)) {
       out.reasons.unshift({ text: `Lo impedisce ${db.name(b.code)} (G${b.player + 1}): senza questa carta sul campo, il motore ti lascerebbe ${verb} ${name}.`,
         rule: 'Effetto di un\'altra carta', code: b.code, cardText: db.text(b.code) });
     }
   }
+  if (!out.reasons.length) missing.forEach((r) => add(r.text, r.rule));
   if (!out.reasons.length || (out.reasons.length === 1 && out.reasons[0].rule === 'Priorità')) {
     add('Le condizioni scritte sulla carta non sono soddisfatte adesso: momento giusto, bersagli validi o costi da pagare. Il motore applica il testo della carta qui sotto e non la propone.', 'Testo della carta');
   }

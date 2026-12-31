@@ -95,7 +95,7 @@ function eventText(duel, db, effs) {
 // option: the entry of duel.decision.options, or null for a yes/no question about an effect.
 export function whyCan(duel, db, index, copyDuel) {
   const text = reason(duel, db, index, copyDuel), o = duel.decision?.options[index];
-  const tip = text && o?.action === 'activate' && o.loc?.loc === L.MZONE && RULINGS[o.code]?.how(db, duel.board()[o.loc.con]);
+  const tip = text && o?.action === 'activate' && o.loc?.loc === L.MZONE && RULINGS[o.code]?.how?.(db, duel.board()[o.loc.con]);
   return tip ? `${text} ${tip}` : text;
 }
 function reason(duel, db, index, copyDuel) {
