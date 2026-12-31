@@ -24,4 +24,22 @@ const lumina = {
   },
 };
 
-export const RULINGS = { 95503687: lumina };
+// Monsters Special Summoned from the hand with a fixed count in the Graveyard, as printed on the card.
+// Dark Armed Dragon: https://www.edisonformat.com/rulings/individual-rulings-d-e
+const fromHand = (count, need, exact, what) => ({
+  loc: 'hand',
+  why(db, me) {
+    const out = [], n = count(db, me.grave);
+    if (exact ? n !== need : n < need) out.push({ rule: 'Evocazione Speciale', text: `Per Evocarlo Specialmente dalla mano servono ${exact ? 'esattamente' : 'almeno'} ${need} ${what} nel tuo Cimitero, e adesso ${n === 1 ? 'ce n\'è 1' : n ? `ce ne sono ${n}` : 'non ce ne sono'}.${exact && n > need ? ' Anche averne di più lo impedisce.' : ''}` });
+    if (me.monsters.every(Boolean)) out.push({ rule: 'Zone Mostro', text: 'Le tue Zone Mostro sono tutte occupate: non c\'è posto per Evocarlo.' });
+    return out;
+  },
+});
+const having = (key, bit) => (db, cards) => cards.filter((c) => db.get(c.code)?.type & T.MONSTER && db.get(c.code)[key] & bit).length;
+
+export const RULINGS = {
+  95503687: lumina,
+  65192027: fromHand(having('attribute', 0x20), 3, true, 'mostri OSCURITÀ'),
+  59509952: fromHand(having('race', 0x4), 4, true, 'mostri di Tipo Fata'),
+  57774843: fromHand((db, cards) => lightsworn(db, cards).length, 4, false, 'mostri "Fedele della Luce" con nomi diversi'),
+};
