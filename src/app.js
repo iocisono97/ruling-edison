@@ -291,7 +291,7 @@ function SceneScreen({ db, scene, setScene, start, resume, ready, share, go, ope
         }}>Salva</button>
       </div>
     </main>
-    <footer class="pad stack" style="position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 18%);padding-top:18px">
+    <footer class="pad stack" style="position:sticky;bottom:0;z-index:4;background:linear-gradient(transparent,var(--bg) 18%);padding-top:18px">
       <button class="btn primary" disabled=${!ready || busy} onClick=${start}>${ready ? 'Avvia la simulazione' : 'Preparo il motore…'}</button>
       ${resume && html`<button class="btn ghost" disabled=${!ready || busy} onClick=${resume}>Riprendi l'ultima simulazione</button>`}
       <button class="btn ghost danger" onClick=${() => { if (confirm('Svuotare la scena?')) setScene(emptyScene()); }}>Svuota la scena</button>
